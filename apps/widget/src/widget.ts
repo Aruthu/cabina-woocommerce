@@ -294,6 +294,10 @@ function ensureWidgetModal(onClose?: () => void): HTMLElement {
   overlay.style.cssText = [
     'position:fixed',
     'inset:0',
+    // Se la pagina sborda a destra, Chrome Android allarga lo spazio dei fixed
+    // oltre lo schermo e il pannello esce tagliato (OPPO, 28/11/2026):
+    // max-width:100vw lo tiene largo quanto lo schermo.
+    'max-width:100vw',
     // 2026-08-07 (Arou): alleggerito anche il fondale della cabina, non solo
     // quello del risultato — la pagina del negozio deve restare riconoscibile
     // sotto. Qui si può scendere più dell'overlay risultato perché il contenuto

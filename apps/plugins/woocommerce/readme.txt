@@ -3,9 +3,9 @@ Contributors: actry
 Tags: virtual try-on, try on, fitting room, size recommendation, woocommerce
 Requires at least: 6.5
 Requires Plugins: woocommerce
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.9
+Stable tag: 1.3.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -123,6 +123,10 @@ Yes. The plugin uses standard WooCommerce hooks. If your theme does not support 
 4. The Cabina Dashboard, where you customize the widget
 
 == Changelog ==
+
+= 1.3.10 =
+
+* Widget: on phones, the try-on panel no longer spills past the right edge of the screen when an element of the store page is wider than the screen
 
 = 1.3.9 =
 

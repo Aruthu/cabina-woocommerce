@@ -7671,6 +7671,8 @@
       ...inline ? ["position:absolute", "inset:0", "z-index:1"] : [
         "position:fixed",
         "inset:0",
+        "max-width:100vw",
+        // pagina che sborda: vedi createWidgetModal in widget.ts
         // 2026-08-07 (Arou): da 0.85 a 0.55. Il fondale nascondeva la pagina del
         // negozio quasi del tutto, e ora dietro c'è qualcosa da vedere — la taglia
         // che la cabina ha appena preselezionato nel selettore del merchant.
@@ -8001,7 +8003,7 @@
       ingrandita = si;
       zoomHandler?.reset();
       if (si) {
-        overlay.style.cssText = `${stileOverlayInline};position:fixed;inset:0;z-index:2147483645;background:rgba(0,0,0,0.55);align-items:center;justify-content:center`;
+        overlay.style.cssText = `${stileOverlayInline};position:fixed;inset:0;max-width:100vw;z-index:2147483645;background:rgba(0,0,0,0.55);align-items:center;justify-content:center`;
         imageContainer.style.cssText = `${stileRiquadroInline};max-width:none;max-height:none;border-radius:12px;box-shadow:0 12px 48px rgba(0,0,0,0.55);background:#1a1a1a`;
         misuraIngrandita();
         document.body.appendChild(overlay);
@@ -8336,6 +8338,10 @@
     overlay.style.cssText = [
       "position:fixed",
       "inset:0",
+      // Se la pagina sborda a destra, Chrome Android allarga lo spazio dei fixed
+      // oltre lo schermo e il pannello esce tagliato (OPPO, 28/11/2026):
+      // max-width:100vw lo tiene largo quanto lo schermo.
+      "max-width:100vw",
       // 2026-08-07 (Arou): alleggerito anche il fondale della cabina, non solo
       // quello del risultato — la pagina del negozio deve restare riconoscibile
       // sotto. Qui si può scendere più dell'overlay risultato perché il contenuto
