@@ -134,10 +134,16 @@ export const PRODUCT_IMAGE_SELECTORS: readonly string[] = PRODUCT_IMAGE_ROWS.map
  * crede di aver comprato. Vale anche per un pulsante nativo `disabled`, che di
  * solito significa taglia non scelta o variante esaurita.
  *
- * 📌 Qui NON c'è Wix: il suo selettore non è stato verificato su un sito vero,
- * e questo elenco contiene solo ciò che è stato visto funzionare. Su Wix il
- * pulsante semplicemente non compare, che è il comportamento giusto finché la
- * riga non si può scrivere con cognizione.
+ * 📌 Wix c'è dal 06/12/2026: `button[data-hook="add-to-cart"]` è il pulsante
+ * della scheda di Wix Stores, visto sul sito di prova (un solo nodo nella
+ * pagina; `.click()` da script aggiunge il capo e apre il carrello di Wix).
+ * ⚠️ Senza colore o taglia scelti il pulsante di Wix NON è `disabled`: il clic
+ * non aggiunge niente e Wix scrive «Select Size» accanto alle opzioni. La
+ * regola `disabled` qui NON copre Wix, e si è scelto così (Arou, 06/12/2026):
+ * il nostro pulsante compare sempre; al clic, se sulla pagina non è scelta
+ * nessuna taglia, scegliamo noi quella consigliata (`primaDelClic` in
+ * `add-to-cart.ts`), e ciò che ancora manca — il colore — lo scrive Wix
+ * accanto alle opzioni, a cabina chiusa.
  *
  * ⚠️ **Sono selettori generici, e da soli non bastano.** Una scheda prodotto
  * ne contiene spesso più d'uno: i prodotti correlati con l'acquisto rapido
@@ -156,6 +162,7 @@ export const ADD_TO_CART_ROWS = [
   { selector: '.product-form__submit', platform: 'Shopify' },
   { selector: '.single_add_to_cart_button', platform: 'WooCommerce' },
   { selector: '[data-button-action="add-to-cart"]', platform: 'PrestaShop' },
+  { selector: 'button[data-hook="add-to-cart"]', platform: 'Wix' },
 ] as const;
 
 /** Solo i selettori, nell'ordine: è ciò che serve a `trovaPulsanteAcquisto`. */

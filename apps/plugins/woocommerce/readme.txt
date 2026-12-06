@@ -5,7 +5,7 @@ Requires at least: 6.5
 Requires Plugins: woocommerce
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.10
+Stable tag: 1.3.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -123,6 +123,12 @@ Yes. The plugin uses standard WooCommerce hooks. If your theme does not support 
 4. The Cabina Dashboard, where you customize the widget
 
 == Changelog ==
+
+= 1.3.11 =
+
+* Widget: the "Browse other items" row (your Mix & Match catalog) now appears from the first try-on. It pauses while a try-on is running and says so when one fails
+* Widget: after the shopper tries another item from that row, the add-to-cart button and the size of the page are hidden (they belong to the product on the page) and a "View this item" link opens the page of the item just tried
+* Widget: the check that discards folded-garment photos also runs after the shopper changes color
 
 = 1.3.10 =
 

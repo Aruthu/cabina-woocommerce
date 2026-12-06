@@ -12,11 +12,11 @@ import { PRODUCT_IMAGE_SELECTORS } from '@cabina/shared';
 import { createRotationHandler, type RotationHandler } from './rotation-handler';
 import { createZoomHandler, type ZoomHandler, type ZoomTransform } from './zoom-handler';
 import { type SizeRecommendation } from '../size/size-recommendation';
-import { trovaTaglia } from '../size/preselect-size';
+import { BLOCCO_OPZIONI_WIX, trovaTaglia } from '../size/preselect-size';
 import { getLocaleString, getLocaleStringDefault, getLocaleStringOr } from '../../i18n/i18n';
 import { createRevealSlider } from '../reveal-result/reveal-slider';
 import { createSelectStyle } from '../reveal-result/select-style';
-import { createResultActions } from '../reveal-result/result-actions';
+import { createResultActions, buttonStyle } from '../reveal-result/result-actions';
 import { createAddToCartButton } from '../reveal-result/add-to-cart';
 import { tryonGenerative, type CatalogData, type TryonIdentity } from '../../api/widget-api';
 import { leggiProdottiNegozio, proposteOutfit, handleDellaPagina, comeCapoSelezionato } from '../outfit/outfit';
@@ -42,6 +42,11 @@ let currentAngleIndex = 0;
  * istanza, ma è una guardia altrove: qui non ci si appoggia.)
  */
 let sizeBadgeElement: HTMLElement | null = null;
+// Dopo «Sfoglia altri capi» in vista c'è un altro capo: la taglia della pagina non si mostra più,
+// nemmeno se la raccomandazione arriva dopo lo scambio (rilievo Kilo #520).
+let altroCapoInVista = false;
+/** La taglia del badge in vista: «Aggiungi al carrello» la sceglie se la pagina non ne ha una. */
+let tagliaConsigliata: string | null = null;
 /** La barra delle azioni: inline vive nello slot del tema, fuori dall'overlay (24/09). */
 let bottomBarElement: HTMLElement | null = null;
 let barraObserver: ResizeObserver | null = null;
@@ -395,6 +400,7 @@ function mountSizeBadge(
   // sotto il riquadro, in flusso come inline; il ResizeObserver gli cede lo spazio.
   const sottoFoto = !inline && !!window.matchMedia?.(TELEFONO).matches;
 
+  tagliaConsigliata = recommendation.size;
   const badge = buildSizeBadge(recommendation, themeHost != null || sottoFoto);
   if (sottoFoto) {
     // `order`: alla creazione il riquadro e la barra entrano nell'overlay dopo il badge.
@@ -418,6 +424,7 @@ function mountSizeBadge(
 function removeSizeBadge(): void {
   sizeBadgeElement?.remove();
   sizeBadgeElement = null;
+  tagliaConsigliata = null;
 }
 
 /**
@@ -455,6 +462,7 @@ export function showTryOnOverlay(
 ): HTMLElement {
   // Rimuovi eventuale overlay esistente (idempotente)
   removeTryOnOverlay();
+  altroCapoInVista = false;
 
   // Dove va la prova: dentro il riquadro che il tema offre, se c'è, altrimenti
   // sopra la pagina come sempre.
@@ -617,6 +625,13 @@ export function showTryOnOverlay(
       resultActions?.updateResult(r.url, r.resultId);
     };
 
+    // «Sfoglia altri capi»: dopo lo scambio prende il posto di «Aggiungi al carrello».
+    let addToCart: HTMLButtonElement | null = null;
+    const vediCapo = document.createElement('a');
+    vediCapo.setAttribute('data-cabina-view-item', '');
+    vediCapo.textContent = getLocaleStringDefault('reveal_result.view_item', 'View this item');
+    vediCapo.style.cssText = `${buttonStyle({ primario: true })};display:none;text-align:center;text-decoration:none;box-sizing:border-box`;
+
     if (outfit) {
       // «Completa il look» (18/09/2026): acceso dal merchant, prende il posto
       // dello scambio. Le proposte arrivano dopo (catalogo del negozio): il
@@ -657,9 +672,13 @@ export function showTryOnOverlay(
     } else if (catalog && catalog.garments.length > 0) {
     const selectStyleUI = createSelectStyle(
       catalog,
-      { label: getLocaleString('reveal_result.select_style_label') },
       {
-        onGarmentSelected: async (garment) => {
+        label: getLocaleString('reveal_result.select_style_label'),
+        loading: getLocaleStringDefault('reveal_result.select_style_loading', 'Trying it on…'),
+        error: getLocaleStringDefault('reveal_result.select_style_error', "That didn't work, please try again"),
+      },
+      {
+        onGarmentSelected: async (garment, voce) => {
           // Swap capo (AC2): UN SOLO capo (non l'intero mix&match), aggiornamento
           // imperativo locale — nessun dispatch reducer, "non ricomincia il flusso".
           const swapResult = await tryonGenerative(
@@ -670,12 +689,19 @@ export function showTryOnOverlay(
             window.location.href,
             apiContext.identity,
           );
-          // Qui il silenzio è ancora la scelta giusta, al contrario del try-on
-          // iniziale: l'acquirente sta già guardando un risultato valido e non
-          // ha chiesto di ricominciare. Se lo swap non riesce, resta ciò che
-          // vede — nessun messaggio che sostituisca un'immagine buona.
-          if (!swapResult.ok) return;
+          // Se lo swap non riesce resta l'immagine di prima, ma la fila lo dice
+          // (05/12/2026, Arou): l'acquirente ha cliccato e una prova è partita.
+          if (!swapResult.ok) return false;
           mostraRisultato(swapResult);
+          // In vista ora c'è un ALTRO capo: il carrello e la taglia della pagina
+          // non lo riguardano più. Al loro posto il link alla sua scheda, se c'è.
+          if (addToCart) addToCart.style.display = 'none';
+          altroCapoInVista = true;
+          removeSizeBadge();
+          const scheda = voce.productUrl && /^https?:\/\//.test(voce.productUrl) ? voce.productUrl : null;
+          vediCapo.style.display = scheda ? 'block' : 'none';
+          vediCapo.href = scheda ?? '';
+          return true;
         },
         getPhotoData: () => photoData ?? null,
       },
@@ -691,7 +717,7 @@ export function showTryOnOverlay(
      * 📌 Può essere `null` — se la pagina non ha un pulsante d'acquisto da
      * premere non mostriamo niente, invece di un pulsante che non compra.
      */
-    const addToCart = createAddToCartButton(
+    addToCart = createAddToCartButton(
       {
         add: getLocaleString('reveal_result.add_to_cart'),
         adding: getLocaleStringDefault('reveal_result.adding_to_cart', 'Adding…'),
@@ -702,9 +728,18 @@ export function showTryOnOverlay(
         // Fuori da Shopify l'esito non si legge: la stessa uscita del pulsante
         // ✕, e il riscontro è il drawer o la pagina del carrello del tema.
         onAdded: onClose,
+        // Solo su Wix (il suo blocco opzioni) e solo se la pagina non ha NESSUNA
+        // taglia scelta: altrove vale la regola del 23/09, la taglia la conferma
+        // l'acquirente (rilievo Kilo #522).
+        primaDelClic: () => {
+          if (!document.querySelector(BLOCCO_OPZIONI_WIX)) return;
+          const controllo = tagliaConsigliata ? trovaTaglia(tagliaConsigliata) : null;
+          if (controllo?.nessunaScelta()) controllo.applica();
+        },
       },
     );
     if (addToCart) bottomBar.appendChild(addToCart);
+    bottomBar.appendChild(vediCapo);
 
     resultActions = createResultActions(
       renderResults[0]!,
@@ -724,6 +759,8 @@ export function showTryOnOverlay(
     // nero pieno del badge (24/09, Arou). Il 60% con sfocatura è pensato per
     // stare sopra una foto, e sul bianco veniva grigio.
     if (inline) {
+      const fila = bottomBar.querySelector<HTMLElement>('[data-cabina-select-style]');
+      if (fila) fila.style.background = NERO_INLINE;
       const azioni = bottomBar.querySelector<HTMLElement>('[data-cabina-result-actions]');
       if (azioni) {
         azioni.style.background = NERO_INLINE;
@@ -1168,7 +1205,7 @@ export function updateSizeBadge(recommendation: SizeRecommendation | null): void
   // ogni aggiornamento. Il riferimento sa dov'è finito.
   removeSizeBadge();
 
-  if (!recommendation) return;
+  if (!recommendation || altroCapoInVista) return;
 
   // Stessa àncora della creazione — `mountSizeBadge` è la fonte unica.
   mountSizeBadge(overlayElement, recommendation);

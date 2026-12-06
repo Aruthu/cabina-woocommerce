@@ -1,6 +1,32 @@
 import { z } from 'zod';
 
 /**
+ * zod 3 valida ogni elemento anche quando l'array supera `.max()` e accumula un
+ * errore per elemento: 4,5 MB di `[1,1,…]` = 2,2 M errori, ~780 MB di heap
+ * (GHSA-mrhx-c7xc-m3w5, corretto solo in zod 4). Qui si legge solo `.length`,
+ * PRIMA di toccare gli elementi, con lo stesso tetto e messaggio del `.max()`.
+ * Misurato su 4,5 MB: 1 errore, ~1 ms, nessuna copia dell'array.
+ */
+export function lunghezzaPrima<S extends z.ZodArray<z.ZodTypeAny, 'many' | 'atleastone'>>(schema: S) {
+  const max = schema._def.maxLength;
+  if (!max) throw new Error('lunghezzaPrima: lo schema non ha .max()');
+  return z
+    .any()
+    .superRefine((v, ctx) => {
+      if (Array.isArray(v) && v.length > max.value) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.too_big,
+          maximum: max.value,
+          type: 'array',
+          inclusive: true,
+          message: max.message,
+        });
+      }
+    })
+    .pipe(schema);
+}
+
+/**
  * Le lingue di Cabina: widget, dashboard, email e sito (18/09/2026). Le 5 di
  * sempre più portoghese brasiliano e indonesiano — prima nel widget, poi nella
  * dashboard, poi nel sito: da qui in avanti sono una lista sola. Il giapponese
@@ -106,10 +132,12 @@ export const SizeTableRowSchema = z
 export type SizeTableRow = z.infer<typeof SizeTableRowSchema>;
 
 /** Array di righe per una tabella taglie completa. */
-export const SizeTableDataSchema = z
-  .array(SizeTableRowSchema)
-  .min(1, 'La tabella deve contenere almeno una riga')
-  .max(100, 'Massimo 100 righe per tabella');
+export const SizeTableDataSchema = lunghezzaPrima(
+  z
+    .array(SizeTableRowSchema)
+    .min(1, 'La tabella deve contenere almeno una riga')
+    .max(100, 'Massimo 100 righe per tabella'),
+);
 
 /**
  * ⚠️ 16/10/2026 — una tabella in pollici passava (è tutto fra 0 e 300) e il

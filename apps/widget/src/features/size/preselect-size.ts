@@ -29,6 +29,9 @@
  *  tedesche senza umlaut che i temi usano spesso negli attributi. */
 const SIZE_OPTION_NAME = /(size|taglia|talla|gr(ö|oe|o)sse|taille|maat)/i;
 
+/** Il blocco delle opzioni (colore, taglia) nella scheda prodotto di Wix Stores. */
+export const BLOCCO_OPZIONI_WIX = '[data-hook="product-options"]';
+
 /** True se l'elemento vive dentro l'interfaccia del widget e non nel negozio. */
 function isInsideWidget(el: Element): boolean {
   for (let node: Element | null = el; node; node = node.parentElement) {
@@ -66,6 +69,8 @@ function sameSize(a: string, b: string): boolean {
 
 /** Il controllo della pagina che corrisponde a una taglia. */
 export interface ControlloTaglia {
+  /** Sulla pagina non è scelta NESSUNA taglia (Wix parte così; Shopify mai). */
+  nessunaScelta: () => boolean;
   /** La taglia è già quella scelta sulla pagina. */
   scelta: () => boolean;
   /** Seleziona la taglia notificando il tema, come farebbe l'acquirente. */
@@ -88,9 +93,18 @@ export function trovaTaglia(size: string): ControlloTaglia | null {
   // ── Radio / pill (Shopify Dawn, WooCommerce con varianti a bottoni) ────────
   const radio = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="radio"]'))
     .filter((el) => !isInsideWidget(el) && SIZE_OPTION_NAME.test(optionContext(el)))
-    .find((el) => sameSize(el.value, size));
+    // Wix Stores: il `value` è un numero interno della scelta ("6"), la taglia sta
+    // in `aria-label` ("M") — visto sul sito di prova il 06/12/2026. Solo dentro
+    // il blocco opzioni di Wix: altrove `aria-label` può dire tutt'altro.
+    .find((el) =>
+      sameSize(el.closest(BLOCCO_OPZIONI_WIX) ? el.getAttribute('aria-label') ?? '' : el.value, size),
+    );
   if (radio) {
     return {
+      nessunaScelta: () =>
+        !Array.from(document.querySelectorAll<HTMLInputElement>('input[type="radio"]')).some(
+          (altro) => altro.name === radio.name && altro.checked && !isInsideWidget(altro),
+        ),
       scelta: () => radio.checked,
       applica: () => {
         if (!radio.checked) radio.click();
@@ -109,6 +123,8 @@ export function trovaTaglia(size: string): ControlloTaglia | null {
     );
     if (!option) continue;
     return {
+      // Una tendina ha sempre una voce: non si scavalca.
+      nessunaScelta: () => false,
       scelta: () => select.value === option.value,
       applica: () => {
         if (select.value === option.value) return;

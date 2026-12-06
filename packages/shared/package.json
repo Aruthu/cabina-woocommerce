@@ -14,7 +14,7 @@
   },
   "devDependencies": {
     "typescript": "^5.4.0",
-    "vitest": "^4.0.0",
+    "vitest": "^4.1.12",
     "zod": "^3.22.0"
   },
   "dependencies": {

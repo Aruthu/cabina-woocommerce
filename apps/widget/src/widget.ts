@@ -1,4 +1,4 @@
-import { fetchWidgetConfig, notifySessionStart, notifySessionComplete, estimateMeasuresFromPhoto, analyzeGarmentFromUrl, fetchCatalog, tryonGenerative, sendConsentEvent, convertHeicPhoto, type CatalogData, type TryonIdentity } from './api/widget-api';
+import { fetchWidgetConfig, notifySessionStart, notifySessionComplete, estimateMeasuresFromPhoto, analyzeGarmentFromUrl, fetchCatalog, aspettandoAlPiu, tryonGenerative, sendConsentEvent, convertHeicPhoto, type CatalogData, type TryonIdentity } from './api/widget-api';
 import type { SelectedGarment } from './state/types';
 import type { FashnGarmentCategory } from '@cabina/shared';
 import { resolveLanguage, loadLocale, getLocaleString, getLocaleStringOr, getLocaleStringDefault } from './i18n/i18n';
@@ -119,6 +119,7 @@ export function __resetWidgetForTesting(): void {
   widgetModal = null; // una modale di un test precedente terrebbe il suo onClose
   modalEscHandler = null;
   paginaAnalizzata = null;
+  fotoAnalizzata = null;
   sizeTables = undefined;
   sizeTablesDone = Promise.resolve();
   rispostaPerChi = undefined;
@@ -171,6 +172,8 @@ let analisiCapoDaAvviare: { apiKey: string; baseUrl: string } | null = null;
 // risultato in ritardo della pagina vecchia non sovrascrive quello nuovo.
 let chiaviAnalisi: { apiKey: string; baseUrl: string } | null = null;
 let paginaAnalizzata: string | null = null;
+// La foto su cui si è chiusa l'ultima analisi: se quella della pagina cambia (altro colore), si rifà.
+let fotoAnalizzata: string | null = null;
 let giroAnalisi = 0;
 // Le tabelle taglie del merchant, chieste all'avvio come l'analisi del capo
 // (12/10/2026): lo step `photo` deve sapere PRIMA di disegnarsi se il capo è da
@@ -804,6 +807,10 @@ function renderState(button: HTMLElement): void {
               // 2026-08-09 — anche senza categoria certa la rimozione dei
               // vestiti la si chiede comunque (default nel resolver).
               let params: PageGarmentParams = { category: 'auto', removeExisting: true };
+              // Il colore può essere cambiato a cabina aperta, anche con un'analisi ancora
+              // in volo (rilievo Kilo #519): si aspetta quella, poi si riguarda la foto.
+              await garmentAnalysisDone;
+              avviaAnalisiCapo();
               try {
                 params = await garmentAnalysisDone.then(() => resolvePageGarmentParams(garmentAnalysis));
               } catch {
@@ -1088,7 +1095,20 @@ function renderState(button: HTMLElement): void {
         return;
       }
 
-      tryonGenerative(apiKey, baseUrl, photoData!, selectedGarments, window.location.href, identitaTryon(apiKey))
+      // Il catalogo si scaricava solo nel passo «Cosa provi», che la pagina prodotto
+      // salta dal 03/08: alla prima prova la fila «Sfoglia altri capi» non compariva
+      // mai (visto su cabina.io/it/demo il 06/12). `fetchCatalog` non rigetta mai.
+      const catalogoPronto = lastCatalog
+        ? Promise.resolve()
+        : fetchCatalog(apiKey, baseUrl).then((c) => { lastCatalog = c; });
+
+      // shortcut: un catalogo che arriva oltre un secondo dopo la prova non entra nel
+      // risultato già disegnato (la fila compare alla prova dopo); se capita davvero,
+      // aggiungere la fila al suo arrivo.
+      aspettandoAlPiu(
+        tryonGenerative(apiKey, baseUrl, photoData!, selectedGarments, window.location.href, identitaTryon(apiKey)),
+        catalogoPronto,
+      )
         .then((esito) => {
           // Guardia anti-race DOM: se il modale è stato smontato durante l'await, esci.
           if (!content.isConnected) return;
@@ -1687,7 +1707,11 @@ export const __avviaAnalisiCapoForTesting = (): void => avviaAnalisiCapo();
 /** Al primo click sul pulsante: l'analisi del capo, una volta per pagina (per percorso). */
 function avviaAnalisiCapo(): void {
   const pagina = String(window.location.pathname);
-  if (!analisiCapoDaAvviare && chiaviAnalisi && paginaAnalizzata !== null && paginaAnalizzata !== pagina) {
+  // 05/12/2026 — anche quando cambia la foto sulla stessa pagina: il colore scelto dopo
+  // la prima apertura può avere per prima una foto piegata, che nessuno aveva guardato.
+  // shortcut: dopo quattro foto piegate la pagina resta rifiutata anche per gli altri colori; si riparte ricaricando.
+  const cambiata = paginaAnalizzata !== pagina || (!garmentAnalysisPending && extractProductImageUrl() !== fotoAnalizzata);
+  if (!analisiCapoDaAvviare && chiaviAnalisi && paginaAnalizzata !== null && cambiata) {
     analisiCapoDaAvviare = chiaviAnalisi;
     garmentAnalysis = null;
   }
@@ -1696,6 +1720,7 @@ function avviaAnalisiCapo(): void {
   analisiCapoDaAvviare = null;
   paginaAnalizzata = pagina;
   const giro = ++giroAnalisi;
+  fotoAnalizzata = null;
   if (!extractProductImageUrl()) { garmentAnalysisPending = false; garmentAnalysisDone = Promise.resolve(); return; }
   garmentAnalysisPending = true;
   garmentAnalysisDone = (async () => {
@@ -1710,7 +1735,7 @@ function avviaAnalisiCapo(): void {
       const result = await analyzeGarmentFromUrl(apiKey, url, baseUrl);
       if (giro !== giroAnalisi) return; // il prodotto è cambiato nel frattempo
       garmentAnalysis = result;
-      if (!capoPiegato(result)) return;
+      if (!capoPiegato(result)) { fotoAnalizzata = url; return; }
       scartaFotoCapo(url);
     }
     // Quattro foto piegate: niente prova con la foto della pagina (rilievo Kilo #413).

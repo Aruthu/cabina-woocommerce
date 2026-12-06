@@ -337,6 +337,22 @@ export async function fetchCatalog(
 }
 
 /**
+ * L'esito di `principale`, dopo aver dato ad `altro` al più `maxMs` per finire.
+ * Serve alla prova: di norma dura molto più del catalogo e non aspetta nulla;
+ * una prova servita dalla cache non resta ferma i 5 s di tempo massimo del catalogo.
+ */
+export async function aspettandoAlPiu<T>(
+  principale: Promise<T>,
+  altro: Promise<unknown>,
+  maxMs = 1_000,
+): Promise<T> {
+  const esito = await principale;
+  // Un rifiuto di `altro` non deve buttare via l'esito già arrivato.
+  await Promise.race([altro.catch(() => {}), new Promise((fatto) => setTimeout(fatto, maxMs))]);
+  return esito;
+}
+
+/**
  * Chiama il try-on generativo (FASHN via fal.ai — Story 12.1 AC1/AC3/AC4).
  * POST /api/widget/tryon-generative con la foto dell'acquirente, l'array di capi
  * (Story 12.3: mix&match in cascata) e la pagina prodotto (per la cache lato server).

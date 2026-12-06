@@ -139,6 +139,14 @@ export interface AddToCartCallbacks {
    *  lì il tema apre il suo carrello o ricarica la pagina, ed è quello il
    *  riscontro. */
   onAdded: () => void;
+  /**
+   * Subito prima di premere il pulsante del tema. Serve a Wix (Arou, 06/12/2026):
+   * lì il pulsante non è `disabled` senza taglia, quindi il nostro compare
+   * sempre e la taglia consigliata la scegliamo noi se l'acquirente non ne ha
+   * scelta una. Quello che ancora manca (il colore) lo scrive Wix accanto alle
+   * opzioni, a cabina chiusa.
+   */
+  primaDelClic?: () => void;
 }
 
 /** I testi del pulsante nei suoi stati. */
@@ -261,6 +269,7 @@ export function createAddToCartButton(
       return;
     }
     bottone.disabled = true;
+    callbacks.primaDelClic?.();
 
     // Il click parte comunque, anche se il pulsante del tema è coperto
     // dall'overlay della cabina: `.click()` non ha bisogno che l'elemento sia

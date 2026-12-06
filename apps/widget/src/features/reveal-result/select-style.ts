@@ -15,11 +15,15 @@ import type { SelectedGarment } from '../../state/types';
 
 export interface SelectStyleStrings {
   label: string;
+  /** Mentre la prova del capo scelto è in corso. */
+  loading: string;
+  /** Se la prova del capo scelto non riesce (05/12/2026: prima restava muta). */
+  error: string;
 }
 
 export interface SelectStyleCallbacks {
-  /** Chiamata quando un capo è selezionato per il try-on swap. */
-  onGarmentSelected: (garment: SelectedGarment) => void;
+  /** Chiamata quando un capo è selezionato per il try-on swap: `true` se la prova è riuscita. */
+  onGarmentSelected: (garment: SelectedGarment, voce: CatalogGarment) => Promise<boolean>;
   /** Restituisce la foto corrente per la chiamata tryonGenerative. */
   getPhotoData: () => string | null;
 }
@@ -44,7 +48,11 @@ export function createSelectStyle(
     'display:flex',
     'flex-direction:column',
     'gap:4px',
-    'padding:4px 12px',
+    // Fondo scuro come il pannello del look: le scritte sono bianche e inline
+    // la fila sta sulla pagina del negozio (05/12/2026).
+    'padding:8px 12px',
+    'align-self:center', 'box-sizing:border-box', 'max-width:min(460px, 92vw)',
+    'background:rgba(0,0,0,0.45)', 'border-radius:10px',
   ].join(';');
 
   const label = document.createElement('span');
@@ -73,6 +81,13 @@ export function createSelectStyle(
     '-webkit-overflow-scrolling:touch',
     'scrollbar-width:none', // Firefox
   ].join(';');
+
+  const esito = document.createElement('span');
+  esito.setAttribute('data-cabina-select-style-status', '');
+  esito.setAttribute('role', 'status');
+  esito.style.cssText = 'font-size:12px;color:rgba(255,255,255,0.85);';
+  const cards: HTMLButtonElement[] = [];
+  let inCorso = false;
 
   for (const garment of garments) {
     const card = document.createElement('button');
@@ -105,8 +120,15 @@ export function createSelectStyle(
     nameSpan.style.cssText = 'font-size:9px;color:rgba(255,255,255,0.85);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:50px;';
     card.appendChild(nameSpan);
 
-    card.addEventListener('click', () => {
-      callbacks.onGarmentSelected({
+    cards.push(card);
+    card.addEventListener('click', async () => {
+      if (inCorso) return; // una prova alla volta: ogni clic ne consuma una
+      inCorso = true;
+      for (const c of cards) { c.disabled = true; c.style.opacity = c === card ? '1' : '0.5'; }
+      esito.textContent = strings.loading;
+      let ok = false;
+      try {
+        ok = await callbacks.onGarmentSelected({
         imageUrl: garment.imageUrl,
         category: garment.fashnCategory,
         // 2026-08-09 — capo da catalogo merchant: rimozione dei vestiti sempre
@@ -115,13 +137,24 @@ export function createSelectStyle(
         // applicata alla categoria del catalogo. Cablato a `true`, il mix&match
         // avrebbe continuato a produrre le collane inventate del 13/08.
         removeExisting: removeExistingForCategory(garment.fashnCategory),
-      });
+        }, garment);
+      } catch {
+        ok = false;
+      }
+      inCorso = false;
+      for (const c of cards) {
+        c.disabled = false;
+        c.style.opacity = '1';
+        if (ok) c.style.borderColor = c === card ? '#fff' : 'rgba(255,255,255,0.2)';
+      }
+      esito.textContent = ok ? '' : strings.error;
     });
 
     row.appendChild(card);
   }
 
   container.appendChild(row);
+  container.appendChild(esito);
   fragment.appendChild(container);
   return fragment;
 }

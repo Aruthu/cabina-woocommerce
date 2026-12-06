@@ -3564,6 +3564,7 @@
   const stringType = ZodString.create;
   const numberType = ZodNumber.create;
   const booleanType = ZodBoolean.create;
+  const anyType = ZodAny.create;
   ZodNever.create;
   const arrayType = ZodArray.create;
   const objectType = ZodObject.create;
@@ -3574,6 +3575,21 @@
   ZodPromise.create;
   ZodOptional.create;
   ZodNullable.create;
+  function lunghezzaPrima(schema) {
+    const max = schema._def.maxLength;
+    if (!max) throw new Error("lunghezzaPrima: lo schema non ha .max()");
+    return anyType().superRefine((v, ctx) => {
+      if (Array.isArray(v) && v.length > max.value) {
+        ctx.addIssue({
+          code: ZodIssueCode.too_big,
+          maximum: max.value,
+          type: "array",
+          inclusive: true,
+          message: max.message
+        });
+      }
+    }).pipe(schema);
+  }
   const SUPPORTED_LANGUAGES = ["it", "en", "fr", "es", "de", "pt-BR", "id"];
   const WIDGET_LANGUAGES = SUPPORTED_LANGUAGES;
   objectType({
@@ -3627,7 +3643,9 @@
     message: "hipsMin deve essere <= hipsMax",
     path: ["hipsMin"]
   });
-  const SizeTableDataSchema = arrayType(SizeTableRowSchema).min(1, "La tabella deve contenere almeno una riga").max(100, "Massimo 100 righe per tabella");
+  const SizeTableDataSchema = lunghezzaPrima(
+    arrayType(SizeTableRowSchema).min(1, "La tabella deve contenere almeno una riga").max(100, "Massimo 100 righe per tabella")
+  );
   const SOGLIA_POLLICI_CM = { adult: 45, kids: 30 };
   const CAMPI_POLLICI = ["bustMax", "waistMax", "hipsMax"];
   objectType({
@@ -3735,7 +3753,8 @@
     { selector: 'form[action*="/cart/add"] [type="submit"]', platform: "Shopify" },
     { selector: ".product-form__submit", platform: "Shopify" },
     { selector: ".single_add_to_cart_button", platform: "WooCommerce" },
-    { selector: '[data-button-action="add-to-cart"]', platform: "PrestaShop" }
+    { selector: '[data-button-action="add-to-cart"]', platform: "PrestaShop" },
+    { selector: 'button[data-hook="add-to-cart"]', platform: "Wix" }
   ];
   const ADD_TO_CART_SELECTORS = ADD_TO_CART_ROWS.map((r) => r.selector);
   const FOOT_HEIGHT_RATIO = 0.15;
@@ -4243,6 +4262,12 @@
     } catch {
       return null;
     }
+  }
+  async function aspettandoAlPiu(principale, altro, maxMs = 1e3) {
+    const esito = await principale;
+    await Promise.race([altro.catch(() => {
+    }), new Promise((fatto) => setTimeout(fatto, maxMs))]);
+    return esito;
   }
   async function tryonGenerative(apiKey2, baseUrl, modelImageData, garments, productPageUrl, identity) {
     try {
@@ -4813,6 +4838,7 @@
         return;
       }
       bottone.disabled = true;
+      callbacks.primaDelClic?.();
       const url = cartJsUrl();
       if (!url) {
         pulsanteTema.click();
@@ -6846,6 +6872,7 @@
     return { attach, detach, getTransform, reset };
   }
   const SIZE_OPTION_NAME = /(size|taglia|talla|gr(ö|oe|o)sse|taille|maat)/i;
+  const BLOCCO_OPZIONI_WIX = '[data-hook="product-options"]';
   function isInsideWidget(el) {
     for (let node = el; node; node = node.parentElement) {
       for (const attr of Array.from(node.attributes)) {
@@ -6870,9 +6897,14 @@
   }
   function trovaTaglia(size) {
     if (!size.trim()) return null;
-    const radio = Array.from(document.querySelectorAll('input[type="radio"]')).filter((el) => !isInsideWidget(el) && SIZE_OPTION_NAME.test(optionContext(el))).find((el) => sameSize(el.value, size));
+    const radio = Array.from(document.querySelectorAll('input[type="radio"]')).filter((el) => !isInsideWidget(el) && SIZE_OPTION_NAME.test(optionContext(el))).find(
+      (el) => sameSize(el.closest(BLOCCO_OPZIONI_WIX) ? el.getAttribute("aria-label") ?? "" : el.value, size)
+    );
     if (radio) {
       return {
+        nessunaScelta: () => !Array.from(document.querySelectorAll('input[type="radio"]')).some(
+          (altro) => altro.name === radio.name && altro.checked && !isInsideWidget(altro)
+        ),
         scelta: () => radio.checked,
         applica: () => {
           if (!radio.checked) radio.click();
@@ -6888,6 +6920,8 @@
       );
       if (!option) continue;
       return {
+        // Una tendina ha sempre una voce: non si scavalca.
+        nessunaScelta: () => false,
         scelta: () => select.value === option.value,
         applica: () => {
           if (select.value === option.value) return;
@@ -7161,7 +7195,14 @@
       "display:flex",
       "flex-direction:column",
       "gap:4px",
-      "padding:4px 12px"
+      // Fondo scuro come il pannello del look: le scritte sono bianche e inline
+      // la fila sta sulla pagina del negozio (05/12/2026).
+      "padding:8px 12px",
+      "align-self:center",
+      "box-sizing:border-box",
+      "max-width:min(460px, 92vw)",
+      "background:rgba(0,0,0,0.45)",
+      "border-radius:10px"
     ].join(";");
     const label = document.createElement("span");
     label.textContent = strings.label;
@@ -7185,6 +7226,12 @@
       "scrollbar-width:none"
       // Firefox
     ].join(";");
+    const esito = document.createElement("span");
+    esito.setAttribute("data-cabina-select-style-status", "");
+    esito.setAttribute("role", "status");
+    esito.style.cssText = "font-size:12px;color:rgba(255,255,255,0.85);";
+    const cards = [];
+    let inCorso = false;
     for (const garment of garments) {
       const card = document.createElement("button");
       card.type = "button";
@@ -7215,21 +7262,42 @@
       nameSpan.textContent = garment.label;
       nameSpan.style.cssText = "font-size:9px;color:rgba(255,255,255,0.85);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:50px;";
       card.appendChild(nameSpan);
-      card.addEventListener("click", () => {
-        callbacks.onGarmentSelected({
-          imageUrl: garment.imageUrl,
-          category: garment.fashnCategory,
-          // 2026-08-09 — capo da catalogo merchant: rimozione dei vestiti sempre
-          // richiesta (misurata sicura sul banco, vedi `removeExistingFor`).
-          // 2026-08-13 — non più "sempre": stessa regola del capo di pagina, qui
-          // applicata alla categoria del catalogo. Cablato a `true`, il mix&match
-          // avrebbe continuato a produrre le collane inventate del 13/08.
-          removeExisting: removeExistingForCategory(garment.fashnCategory)
-        });
+      cards.push(card);
+      card.addEventListener("click", async () => {
+        if (inCorso) return;
+        inCorso = true;
+        for (const c of cards) {
+          c.disabled = true;
+          c.style.opacity = c === card ? "1" : "0.5";
+        }
+        esito.textContent = strings.loading;
+        let ok = false;
+        try {
+          ok = await callbacks.onGarmentSelected({
+            imageUrl: garment.imageUrl,
+            category: garment.fashnCategory,
+            // 2026-08-09 — capo da catalogo merchant: rimozione dei vestiti sempre
+            // richiesta (misurata sicura sul banco, vedi `removeExistingFor`).
+            // 2026-08-13 — non più "sempre": stessa regola del capo di pagina, qui
+            // applicata alla categoria del catalogo. Cablato a `true`, il mix&match
+            // avrebbe continuato a produrre le collane inventate del 13/08.
+            removeExisting: removeExistingForCategory(garment.fashnCategory)
+          }, garment);
+        } catch {
+          ok = false;
+        }
+        inCorso = false;
+        for (const c of cards) {
+          c.disabled = false;
+          c.style.opacity = "1";
+          if (ok) c.style.borderColor = c === card ? "#fff" : "rgba(255,255,255,0.2)";
+        }
+        esito.textContent = ok ? "" : strings.error;
       });
       row.appendChild(card);
     }
     container.appendChild(row);
+    container.appendChild(esito);
     fragment.appendChild(container);
     return fragment;
   }
@@ -7439,6 +7507,8 @@
   let zoomHandler = null;
   let imageElements = [];
   let sizeBadgeElement = null;
+  let altroCapoInVista = false;
+  let tagliaConsigliata = null;
   let bottomBarElement = null;
   let barraObserver = null;
   const SPAZIO_BARRA = 10;
@@ -7626,6 +7696,7 @@
     const themeHost = inline ? document.querySelector(`[${SIZE_HOST_ATTR}]`) ?? creaSizeHostSottoIlPulsante() : null;
     const imageContainer = imageContainerRef ?? overlay.querySelector("[data-cabina-tryon-image-container]");
     const sottoFoto = !inline && !!window.matchMedia?.(TELEFONO).matches;
+    tagliaConsigliata = recommendation.size;
     const badge = buildSizeBadge(recommendation, themeHost != null || sottoFoto);
     if (sottoFoto) {
       badge.style.flex = "none";
@@ -7644,10 +7715,12 @@
   function removeSizeBadge() {
     sizeBadgeElement?.remove();
     sizeBadgeElement = null;
+    tagliaConsigliata = null;
   }
   const RAPPORTO_MIN_INGRANDITA = 3 / 4;
   function showTryOnOverlay(renderResults, onClose, onAngleChange, sizeRecommendation, photoData, catalog, resultId, apiContext, onBack, outfit) {
     removeTryOnOverlay();
+    altroCapoInVista = false;
     const stage = findStage();
     const inline = stage != null;
     if (stage && getComputedStyle(stage).position === "static") {
@@ -7741,6 +7814,11 @@
         revealSlider?.updateGenerated(r.url);
         resultActions?.updateResult(r.url, r.resultId);
       };
+      let addToCart = null;
+      const vediCapo = document.createElement("a");
+      vediCapo.setAttribute("data-cabina-view-item", "");
+      vediCapo.textContent = getLocaleStringDefault("reveal_result.view_item", "View this item");
+      vediCapo.style.cssText = `${buttonStyle$2({ primario: true })};display:none;text-align:center;text-decoration:none;box-sizing:border-box`;
       if (outfit) {
         const posto = document.createElement("div");
         bottomBar.appendChild(posto);
@@ -7778,9 +7856,13 @@
       } else if (catalog && catalog.garments.length > 0) {
         const selectStyleUI = createSelectStyle(
           catalog,
-          { label: getLocaleString("reveal_result.select_style_label") },
           {
-            onGarmentSelected: async (garment) => {
+            label: getLocaleString("reveal_result.select_style_label"),
+            loading: getLocaleStringDefault("reveal_result.select_style_loading", "Trying it on…"),
+            error: getLocaleStringDefault("reveal_result.select_style_error", "That didn't work, please try again")
+          },
+          {
+            onGarmentSelected: async (garment, voce) => {
               const swapResult = await tryonGenerative(
                 apiContext.apiKey,
                 apiContext.baseUrl,
@@ -7789,15 +7871,22 @@
                 window.location.href,
                 apiContext.identity
               );
-              if (!swapResult.ok) return;
+              if (!swapResult.ok) return false;
               mostraRisultato(swapResult);
+              if (addToCart) addToCart.style.display = "none";
+              altroCapoInVista = true;
+              removeSizeBadge();
+              const scheda = voce.productUrl && /^https?:\/\//.test(voce.productUrl) ? voce.productUrl : null;
+              vediCapo.style.display = scheda ? "block" : "none";
+              vediCapo.href = scheda ?? "";
+              return true;
             },
             getPhotoData: () => photoData ?? null
           }
         );
         bottomBar.appendChild(selectStyleUI);
       }
-      const addToCart = createAddToCartButton(
+      addToCart = createAddToCartButton(
         {
           add: getLocaleString("reveal_result.add_to_cart"),
           adding: getLocaleStringDefault("reveal_result.adding_to_cart", "Adding…"),
@@ -7807,10 +7896,19 @@
         {
           // Fuori da Shopify l'esito non si legge: la stessa uscita del pulsante
           // ✕, e il riscontro è il drawer o la pagina del carrello del tema.
-          onAdded: onClose
+          onAdded: onClose,
+          // Solo su Wix (il suo blocco opzioni) e solo se la pagina non ha NESSUNA
+          // taglia scelta: altrove vale la regola del 23/09, la taglia la conferma
+          // l'acquirente (rilievo Kilo #522).
+          primaDelClic: () => {
+            if (!document.querySelector(BLOCCO_OPZIONI_WIX)) return;
+            const controllo = tagliaConsigliata ? trovaTaglia(tagliaConsigliata) : null;
+            if (controllo?.nessunaScelta()) controllo.applica();
+          }
         }
       );
       if (addToCart) bottomBar.appendChild(addToCart);
+      bottomBar.appendChild(vediCapo);
       resultActions = createResultActions(
         renderResults[0],
         resultId ?? null,
@@ -7826,6 +7924,8 @@
       );
       bottomBar.appendChild(resultActions.fragment);
       if (inline) {
+        const fila = bottomBar.querySelector("[data-cabina-select-style]");
+        if (fila) fila.style.background = NERO_INLINE;
         const azioni = bottomBar.querySelector("[data-cabina-result-actions]");
         if (azioni) {
           azioni.style.background = NERO_INLINE;
@@ -8141,7 +8241,7 @@
   function updateSizeBadge(recommendation) {
     if (!overlayElement) return;
     removeSizeBadge();
-    if (!recommendation) return;
+    if (!recommendation || altroCapoInVista) return;
     mountSizeBadge(overlayElement, recommendation);
   }
   function removeTryOnOverlay() {
@@ -8255,6 +8355,7 @@
   let analisiCapoDaAvviare = null;
   let chiaviAnalisi = null;
   let paginaAnalizzata = null;
+  let fotoAnalizzata = null;
   let giroAnalisi = 0;
   let sizeTables;
   let sizeTablesDone = Promise.resolve();
@@ -8720,6 +8821,8 @@
               let garments;
               if (url) {
                 let params = { category: "auto", removeExisting: true };
+                await garmentAnalysisDone;
+                avviaAnalisiCapo();
                 try {
                   params = await garmentAnalysisDone.then(() => resolvePageGarmentParams(garmentAnalysis));
                 } catch {
@@ -8904,7 +9007,13 @@
           renderState(button);
           return;
         }
-        tryonGenerative(apiKey2, baseUrl, photoData, selectedGarments, window.location.href, identitaTryon(apiKey2)).then((esito) => {
+        const catalogoPronto = lastCatalog ? Promise.resolve() : fetchCatalog(apiKey2, baseUrl).then((c) => {
+          lastCatalog = c;
+        });
+        aspettandoAlPiu(
+          tryonGenerative(apiKey2, baseUrl, photoData, selectedGarments, window.location.href, identitaTryon(apiKey2)),
+          catalogoPronto
+        ).then((esito) => {
           if (!content.isConnected) return;
           if (!esito.ok) {
             widgetContext = widgetReducer(widgetContext, { type: "RENDER_ERROR", error: esito.reason });
@@ -9225,7 +9334,8 @@
   }
   function avviaAnalisiCapo() {
     const pagina = String(window.location.pathname);
-    if (!analisiCapoDaAvviare && chiaviAnalisi && paginaAnalizzata !== null && paginaAnalizzata !== pagina) {
+    const cambiata = paginaAnalizzata !== pagina || !garmentAnalysisPending && extractProductImageUrl() !== fotoAnalizzata;
+    if (!analisiCapoDaAvviare && chiaviAnalisi && paginaAnalizzata !== null && cambiata) {
       analisiCapoDaAvviare = chiaviAnalisi;
       garmentAnalysis = null;
     }
@@ -9234,6 +9344,7 @@
     analisiCapoDaAvviare = null;
     paginaAnalizzata = pagina;
     const giro = ++giroAnalisi;
+    fotoAnalizzata = null;
     if (!extractProductImageUrl()) {
       garmentAnalysisPending = false;
       garmentAnalysisDone = Promise.resolve();
@@ -9251,7 +9362,10 @@
         const result = await analyzeGarmentFromUrl(apiKey2, url, baseUrl);
         if (giro !== giroAnalisi) return;
         garmentAnalysis = result;
-        if (!capoPiegato(result)) return;
+        if (!capoPiegato(result)) {
+          fotoAnalizzata = url;
+          return;
+        }
         scartaFotoCapo(url);
       }
       if (giro !== giroAnalisi) return;
