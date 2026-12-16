@@ -17,6 +17,11 @@ export interface LocaleDict {
     title: string;
     posture_hint: string;
     upload_button: string;
+    timer_button: string;
+    timer_hint: string;
+    webcam_button: string;
+    webcam_hint: string;
+    webcam_error: string;
     file_too_large: string;
     unsupported_format: string;
     heic_not_supported: string;

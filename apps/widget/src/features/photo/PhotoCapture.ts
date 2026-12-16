@@ -20,6 +20,12 @@ import {
 const PRIVACY_URL = 'https://cabina.io/privacy';
 const TERMS_URL = 'https://cabina.io/termini';
 
+const CAMERA_ICON =
+  '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>';
+
+/** Il tempo di allontanarsi fino a entrare per intero nell'inquadratura. */
+export const WEBCAM_COUNTDOWN_S = 15;
+
 export interface PhotoCaptureStrings {
   title: string;
   /** La postura consigliata. Va detta PRIMA dello scatto: dopo è solo un rimprovero.
@@ -28,6 +34,13 @@ export interface PhotoCaptureStrings {
    *  (più di una fascia di taglia). Vedi `docs/wiki/stima-misure.md` e /guida-foto. */
   postureHint: string;
   uploadButton: string;
+  /** Solo sui telefoni: l'autoscatto. */
+  timerButton: string;
+  timerHint: string;
+  /** Solo sui computer con una webcam. */
+  webcamButton: string;
+  webcamHint: string;
+  webcamError: string;
   fileTooLarge: string;
   unsupportedFormat: string;
   heicNotSupported: string;
@@ -68,9 +81,8 @@ export interface PhotoCaptureCallbacks {
  * 🔑 Tre passaggi tolti, e uno spostato:
  * - la modale «Consenso Privacy» che apriva il widget non esiste più (spostava
  *   soltanto allo step successivo, senza registrare niente);
- * - «Scatta foto» è sparito: su mobile `<input type="file" accept="image/*">`
- *   apre già la fotocamera, e qui restava un percorso `getUserMedia` intero da
- *   mantenere per la sola webcam da desktop;
+ * - «Scatta foto» era sparito; dal 14/12/2026 (Arou) si scatta di nuovo, con
+ *   `getUserMedia` e il conto alla rovescia per allontanarsi a mani libere;
  * - «Continua» è sparito: a foto valida si prosegue da soli.
  *   ⚠️ Ma il **controllo qualità che quel bottone applicava non è sparito con
  *   lui**: con qualità `low` non si avanza e lo si dice. Toglierlo insieme al
@@ -230,6 +242,25 @@ export function createPhotoCapture(
   });
 
   buttonRow.appendChild(uploadBtn);
+
+  // Scatto a mani libere col conto alla rovescia (14/12/2026): sul telefono l'autoscatto, sul computer la
+  // webcam. La «foto allo specchio» è durata un giorno: la mano che regge il telefono copre il capo (Arou).
+  const telefono = !!window.matchMedia?.('(pointer: coarse)').matches;
+  const webcamBtn = document.createElement('button');
+  webcamBtn.innerHTML = CAMERA_ICON;
+  webcamBtn.append(telefono ? strings.timerButton : strings.webcamButton);
+  webcamBtn.setAttribute('data-cabina-webcam-btn', '');
+  webcamBtn.style.cssText = `${buttonStyle()};font-weight:700;color:#000;display:inline-flex;align-items:center;gap:8px`;
+  webcamBtn.addEventListener('click', () => void avviaWebcam());
+  // Senza HTTPS `mediaDevices` manca. Un telefono la fotocamera ce l'ha: non si chiede l'elenco, che prima
+  // del permesso può essere vuoto (rilievo Kilo #535). Un computer può non averla, e lì l'elenco lo dice.
+  if (telefono && navigator.mediaDevices) buttonRow.appendChild(webcamBtn);
+  else {
+    navigator.mediaDevices?.enumerateDevices?.().then(
+      (d) => d.some((x) => x.kind === 'videoinput') && buttonRow.appendChild(webcamBtn),
+      () => {},
+    );
+  }
   container.appendChild(buttonRow);
 
 
@@ -237,12 +268,17 @@ export function createPhotoCapture(
 
   // ── Stato interno ──────────────────────────────────────────────────
   let currentDataUrl: string | null = null;
+  /** Spegne la webcam e ripulisce l'anteprima; `null` quando è spenta. */
+  let fermaWebcam: (() => void) | null = null;
 
   function applyConsentState(): void {
     const given = consentCheckbox.checked;
-    uploadBtn.disabled = !given;
-    // Testo nero anche da spento (Arou, 04/11): lo stato lo dicono il cursore e l'avviso arancione.
-    uploadBtn.style.cursor = given ? 'pointer' : 'not-allowed';
+    if (!given) fermaWebcam?.();
+    for (const btn of [uploadBtn, webcamBtn]) {
+      btn.disabled = !given;
+      // Testo nero anche da spento (Arou, 04/11): lo stato lo dicono il cursore e l'avviso arancione.
+      btn.style.cursor = given ? 'pointer' : 'not-allowed';
+    }
     consentHint.textContent = given ? '' : strings.consentRequired;
   }
   applyConsentState();
@@ -305,6 +341,7 @@ export function createPhotoCapture(
   let selectionToken = 0;
 
   async function handleFile(file: File): Promise<void> {
+    fermaWebcam?.();
     hideError();
     const token = ++selectionToken;
 
@@ -390,6 +427,85 @@ export function createPhotoCapture(
     }
   }
 
+  async function avviaWebcam(): Promise<void> {
+    if (!consentCheckbox.checked) return;
+    // Secondo clic a webcam accesa: si annulla.
+    if (fermaWebcam) return fermaWebcam();
+    hideError();
+    clearPhoto();
+    webcamBtn.disabled = true; // il browser sta chiedendo il permesso
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } },
+      });
+    } catch {
+      applyConsentState();
+      showError(strings.webcamError);
+      return;
+    }
+    applyConsentState();
+
+    const video = document.createElement('video');
+    video.autoplay = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = stream;
+    // Il riquadro prende le proporzioni di ciò che `scatta` ritaglia: a schermo si vede la foto che verrà.
+    video.addEventListener('loadedmetadata', () => {
+      // Fermata prima che arrivasse l'immagine: il riquadro è già tornato com'era.
+      if (video.isConnected) preview.style.aspectRatio = `${larghezzaRitaglio(video)}/${video.videoHeight}`;
+    });
+    // Specchiata solo a schermo.
+    video.style.cssText = 'width:100%;height:100%;object-fit:cover;transform:scaleX(-1);';
+    const conto = document.createElement('div');
+    conto.setAttribute('data-cabina-webcam-countdown', '');
+    conto.style.cssText =
+      'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:700;color:#fff;text-shadow:0 0 12px #000;';
+    const stile = preview.style.cssText;
+    preview.style.cssText = `${stile};width:auto;height:min(400px,55vh);aspect-ratio:4/5;margin-left:auto;margin-right:auto;`;
+    preview.replaceChildren(video, conto);
+    qualityIndicator.textContent = telefono ? strings.timerHint : strings.webcamHint;
+    qualityIndicator.style.color = '#1a1a1a';
+
+    // Il pulsante sta sotto il riquadro: se questo è fuori schermo, ci si inquadra senza vedersi.
+    preview.scrollIntoView?.({ block: 'nearest' });
+
+    let resta = WEBCAM_COUNTDOWN_S;
+    conto.textContent = String(resta);
+    const timer = setInterval(() => {
+      // Pannello chiuso o ridisegnato: la webcam non resta accesa.
+      if (!container.isConnected) return fermaWebcam?.();
+      conto.textContent = String(--resta);
+      if (resta <= 0) void scatta(video);
+    }, 1000);
+    fermaWebcam = () => {
+      fermaWebcam = null;
+      clearInterval(timer);
+      stream.getTracks().forEach((t) => t.stop());
+      preview.style.cssText = stile;
+      preview.replaceChildren();
+      qualityIndicator.textContent = '';
+    };
+    if (!container.isConnected || !consentCheckbox.checked) fermaWebcam();
+  }
+
+  /** Il fotogramma ritagliato in verticale, poi la stessa strada di un file caricato. */
+  async function scatta(video: HTMLVideoElement): Promise<void> {
+    const h = video.videoHeight;
+    const w = larghezzaRitaglio(video);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    // `videoWidth` 0: la webcam non ha ancora dato un'immagine.
+    if (w) canvas.getContext('2d')?.drawImage(video, (video.videoWidth - w) / 2, 0, w, h, 0, 0, w, h);
+    fermaWebcam?.();
+    const blob = w ? await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.92)) : null;
+    if (!container.isConnected || !consentCheckbox.checked) return;
+    if (!blob) return showError(strings.webcamError);
+    await handleFile(new File([blob], 'webcam.jpg', { type: 'image/jpeg' }));
+  }
+
   // ── Event listeners ────────────────────────────────────────────────
 
   fileInput.addEventListener('change', () => {
@@ -434,6 +550,12 @@ function appendConsentText(target: HTMLElement, strings: PhotoCaptureStrings): v
       target.appendChild(document.createTextNode(pezzo));
     }
   }
+}
+
+/** Al massimo 4:5: un fotogramma orizzontale si ritaglia, uno verticale (telefono) resta intero.
+ *  4:5 e non 3:4: con una webcam da 720p il 3:4 sta sotto i 400.000 pixel e la foto verrebbe rifiutata. */
+function larghezzaRitaglio(video: HTMLVideoElement): number {
+  return Math.min(video.videoWidth, Math.round((video.videoHeight * 4) / 5));
 }
 
 function buttonStyle(): string {

@@ -1,4 +1,5 @@
 import { fetchWidgetConfig, notifySessionStart, notifySessionComplete, estimateMeasuresFromPhoto, analyzeGarmentFromUrl, fetchCatalog, aspettandoAlPiu, tryonGenerative, sendConsentEvent, convertHeicPhoto, type CatalogData, type TryonIdentity } from './api/widget-api';
+import { creaSpecchio } from './features/tryon/specchio';
 import type { SelectedGarment } from './state/types';
 import type { FashnGarmentCategory } from '@cabina/shared';
 import { resolveLanguage, loadLocale, getLocaleString, getLocaleStringOr, getLocaleStringDefault } from './i18n/i18n';
@@ -29,7 +30,7 @@ import {
   __resetAttribuzioneForTesting,
 } from './features/reveal-result/attribuzione-ordine';
 import { registraProvaWix } from './features/reveal-result/attribuzione-wix';
-import type { WidgetPublicConfig, Measures } from '@cabina/shared';
+import type { WidgetPublicConfig, Measures, SizeRecommendation } from '@cabina/shared';
 import { BUTTON_ANCHORS, BUTTON_TARGET_ATTR, AUTO_OPEN_PARAM, AUTO_OPEN_VALUE } from '@cabina/shared';
 import type { GarmentAnalysis, GarmentCategory } from './state/types';
 
@@ -532,6 +533,53 @@ export function renderBackButton(content: Element, onBack: () => void): void {
 
 // ── State-Driven Rendering ────────────────────────────────────────────────
 
+/**
+ * La taglia consigliata dalle misure date, per l'attesa (effetto specchio) e per il risultato.
+ * `null` = nessuna misura data o nessuna taglia; `undefined` = tabelle non arrivate, non si tocca niente.
+ */
+function calcolaTaglia(apiKey: string, baseUrl: string): Promise<SizeRecommendation | null | undefined> {
+  // D2-fix: non calcolare la raccomandazione se l'utente non ha fornito alcuna misura.
+  // DEFAULT_MEASURES sono placeholder per il rendering, non misure reali dell'utente.
+  const m = widgetContext.measures;
+  const hasMeasures = m != null && (m.heightCm != null || m.bustCm != null || m.waistCm != null || m.hipsCm != null);
+  if (!hasMeasures) return Promise.resolve(null);
+  // ⚠️ 16/10/2026 — SOLO le misure date (a mano, dalla foto, da altezza e
+  // peso): prima le mancanti si completavano con DEFAULT_MEASURES, e chi
+  // scriveva solo l'altezza riceveva la taglia di un corpo inventato. Le
+  // misure chiave del capo le pretende `recommendFromTables`.
+  const measuresForCalc: Partial<Measures> = { ...m };
+  // Il piede (scarpe, 05/09/2026): se l'acquirente non l'ha scritto, si
+  // stima dall'altezza — solo da un'altezza data — e il consiglio lo sa,
+  // così pesa come una stima.
+  const footEstimated = measuresForCalc.footCm == null && measuresForCalc.heightCm != null;
+  if (footEstimated) measuresForCalc.footCm = stimaPiedeDaAltezza(measuresForCalc.heightCm!);
+  // Le tabelle sono già arrivate all'avvio (12/10/2026): si richiedono
+  // solo se quella chiamata era fallita (rilievo di Kilo sulla #317).
+  return (sizeTables
+    ? Promise.resolve(sizeTables)
+    : fetchSizeTables(apiKey, baseUrl).then((t) => {
+        const r = t && perQuestoProdotto(t, window.location.href);
+        // Si tengono: l'attesa e il risultato chiamano entrambi, una richiesta basta (Kilo #539).
+        if (r) sizeTables = r;
+        return r;
+      })
+  ).then((tables) => {
+    if (!tables || tables.length === 0) return undefined;
+    // La tabella del capo, non la prima: su un pantalone «40», non «M».
+    const scelta = recommendFromTables(measuresForCalc, tables, {
+      measureSource: widgetContext.measureSource ?? undefined,
+      garment: garmentAnalysis,
+      footEstimated,
+      fit: widgetContext.fit ?? undefined,
+      perChi: rispostaPerChi,
+    });
+    console.log(
+      `[widget] size-table=${scelta?.table.name ?? '-'} category=${garmentAnalysis?.category ?? 'unknown'} candidate=${scelta?.candidates ?? 0}`,
+    );
+    return scelta?.recommendation ?? null;
+  });
+}
+
 function renderState(button: HTMLElement): void {
   switch (widgetContext.state) {
     case 'idle':
@@ -609,6 +657,11 @@ function renderState(button: HTMLElement): void {
           title: getLocaleString('photo.title'),
           postureHint: getLocaleString('photo.posture_hint'),
           uploadButton: getLocaleString('photo.upload_button'),
+          timerButton: getLocaleStringDefault('photo.timer_button', 'Take a photo with the self-timer'),
+          timerHint: getLocaleStringDefault('photo.timer_hint', 'Prop your phone upright and step back until you see your whole body: the photo is taken automatically.'),
+          webcamButton: getLocaleStringDefault('photo.webcam_button', 'Take a photo with your webcam'),
+          webcamHint: getLocaleStringDefault('photo.webcam_hint', 'Step back until you see your whole body: the photo is taken automatically.'),
+          webcamError: getLocaleStringDefault('photo.webcam_error', 'Camera unavailable: allow access in your browser or upload a photo.'),
           fileTooLarge: getLocaleString('photo.file_too_large'),
           unsupportedFormat: getLocaleString('photo.unsupported_format'),
           heicNotSupported: getLocaleStringOr('photo.heic_not_supported', 'photo.unsupported_format'),
@@ -1001,35 +1054,9 @@ function renderState(button: HTMLElement): void {
       content.innerHTML = '';
       restoreDragHandle(content);
 
-      const loadingText = getLocaleString('rendering.loading');
-      const spinner = document.createElement('div');
-      spinner.setAttribute('data-cabina-rendering', '');
-      spinner.style.cssText = [
-        'display:flex',
-        'flex-direction:column',
-        'align-items:center',
-        'justify-content:center',
-        'gap:16px',
-        'padding:32px',
-        'text-align:center',
-      ].join(';');
-
-      const spinnerDot = document.createElement('div');
-      spinnerDot.style.cssText = [
-        'width:40px',
-        'height:40px',
-        'border:3px solid #e0e0e0',
-        `border-top-color:${currentPrimaryColor}`,
-        'border-radius:50%',
-        'animation:cabina-spin 0.8s linear infinite',
-      ].join(';');
-      spinner.appendChild(spinnerDot);
-
-      const label = document.createElement('p');
-      label.textContent = loadingText;
-      label.style.cssText = 'color:#333;font-size:14px;margin:0;';
-      spinner.appendChild(label);
-
+      // Effetto specchio (16/12/2026, scelta A): la foto scattata nel riquadro, la taglia sopra appena si conosce,
+      // e alla fine il risultato che sfuma sopra la foto (features/tryon/specchio.ts).
+      const specchio = creaSpecchio(photoData, getLocaleString('rendering.loading'), currentPrimaryColor);
       // Avviso categoria (AC9)
       if (
         garmentAnalysis &&
@@ -1040,21 +1067,14 @@ function renderState(button: HTMLElement): void {
         note.setAttribute('data-cabina-garment-note', '');
         note.textContent = getLocaleString('garment.not_clothing_note');
         note.style.cssText = 'color:#6b7280;font-size:12px;margin:0;';
-        spinner.appendChild(note);
+        specchio.el.appendChild(note);
       }
 
-      content.appendChild(spinner);
-
-      // Inietta animazione spinner
-      if (!document.getElementById('cabina-rendering-styles')) {
-        const style = document.createElement('style');
-        style.id = 'cabina-rendering-styles';
-        style.textContent = `
-          @keyframes cabina-spin {
-            to { transform: rotate(360deg); }
-          }
-        `;
-        document.head.appendChild(style);
+      content.appendChild(specchio.el);
+      if (apiKey) {
+        void calcolaTaglia(apiKey, baseUrl).then((r) => {
+          if (r && content.isConnected) specchio.mostraTaglia(`${getLocaleString('size.recommended')}: ${r.size}`);
+        });
       }
 
       // Story 12.3: capi selezionati nello step 'garment_select'. Fallback
@@ -1119,11 +1139,15 @@ function renderState(button: HTMLElement): void {
           }
           // Story 12.4: resultId collega la segnalazione qualità alla generazione.
           lastTryonResultId = esito.resultId;
-          widgetContext = widgetReducer(widgetContext, {
-            type: 'RENDER_SUCCESS',
-            results: [esito.url],
+          return specchio.trasforma(esito.url).then(() => {
+            // Chiuso durante la dissolvenza: la prova c'è, ma non si riapre da sola.
+            if (!content.isConnected) return;
+            widgetContext = widgetReducer(widgetContext, {
+              type: 'RENDER_SUCCESS',
+              results: [esito.url],
+            });
+            renderState(button);
           });
-          renderState(button);
         })
         .catch(() => {
           widgetContext = widgetReducer(widgetContext, { type: 'RENDER_ERROR', error: 'technical' });
@@ -1206,51 +1230,11 @@ function renderState(button: HTMLElement): void {
 
       // Fetch size tables e calcola raccomandazione in background (Story 4.2)
       if (apiKeyForCalc) {
-        // D2-fix: non calcolare la raccomandazione se l'utente non ha fornito alcuna misura.
-        // DEFAULT_MEASURES sono placeholder per il rendering, non misure reali dell'utente.
-        const hasMeasures = widgetContext.measures != null
-          && (widgetContext.measures.heightCm != null
-            || widgetContext.measures.bustCm != null
-            || widgetContext.measures.waistCm != null
-            || widgetContext.measures.hipsCm != null);
-        if (!hasMeasures) {
-          widgetContext = { ...widgetContext, recommendedSize: null };
-          updateSizeBadge(null);
-        } else {
-          // ⚠️ 16/10/2026 — SOLO le misure date (a mano, dalla foto, da altezza e
-          // peso): prima le mancanti si completavano con DEFAULT_MEASURES, e chi
-          // scriveva solo l'altezza riceveva la taglia di un corpo inventato. Le
-          // misure chiave del capo le pretende `recommendFromTables`.
-          const measuresForCalc: Partial<Measures> = { ...widgetContext.measures };
-          // Il piede (scarpe, 05/09/2026): se l'acquirente non l'ha scritto, si
-          // stima dall'altezza — solo da un'altezza data — e il consiglio lo sa,
-          // così pesa come una stima.
-          const footEstimated = measuresForCalc.footCm == null && measuresForCalc.heightCm != null;
-          if (footEstimated) measuresForCalc.footCm = stimaPiedeDaAltezza(measuresForCalc.heightCm!);
-          // Le tabelle sono già arrivate all'avvio (12/10/2026): si richiedono
-          // solo se quella chiamata era fallita (rilievo di Kilo sulla #317).
-          (sizeTables
-            ? Promise.resolve(sizeTables)
-            : fetchSizeTables(apiKeyForCalc, baseUrlForCalc).then((t) => t && perQuestoProdotto(t, window.location.href))
-          ).then((tables) => {
-            if (tables && tables.length > 0) {
-              // La tabella del capo, non la prima: su un pantalone «40», non «M».
-              const scelta = recommendFromTables(measuresForCalc, tables, {
-                measureSource: widgetContext.measureSource ?? undefined,
-                garment: garmentAnalysis,
-                footEstimated,
-                fit: widgetContext.fit ?? undefined,
-                perChi: rispostaPerChi,
-              });
-              console.log(
-                `[widget] size-table=${scelta?.table.name ?? '-'} category=${garmentAnalysis?.category ?? 'unknown'} candidate=${scelta?.candidates ?? 0}`,
-              );
-              const recommendation = scelta?.recommendation ?? null;
-              widgetContext = { ...widgetContext, recommendedSize: recommendation };
-              updateSizeBadge(recommendation);
-            }
-          });
-        }
+        void calcolaTaglia(apiKeyForCalc, baseUrlForCalc).then((r) => {
+          if (r === undefined) return;
+          widgetContext = { ...widgetContext, recommendedSize: r };
+          updateSizeBadge(r);
+        });
       }
       break;
     }
@@ -1316,6 +1300,9 @@ function sorvegliaBottone(config: WidgetPublicConfig): void {
       if (ancora && ancora.parentElement !== document.body && !bottoneIniettato.contains(ancora)) {
         ancora.insertAdjacentElement('afterend', bottoneIniettato);
         stileNelBlocco(bottoneIniettato);
+      } else {
+        // Wix cambia pagina senza ricaricare: si ricalcola a ogni ridisegno.
+        nascondiFuoriDalProdottoWix(bottoneIniettato);
       }
       return;
     }
@@ -1339,6 +1326,27 @@ function sorvegliaBottone(config: WidgetPublicConfig): void {
     return; // nessun body osservabile (documento non standard): si resta senza sorveglianza
   }
   osservatoreBottone = osservatore;
+}
+
+/**
+ * 08/12/2026 — su Wix l'embed carica il widget su OGNI pagina del sito: senza
+ * blocco d'acquisto il pulsante finiva in fondo al body anche in home, blog e
+ * contatti (visto su tutti e tre i siti Wix con il widget). Fuori da
+ * pagina prodotto resta nascosto; sulle pagine prodotto il ripiego sul body
+ * resta, per i template senza un aggancio noto. Solo per il pulsante nel body.
+ * Pagina prodotto = `og:type` «product» (Wix lo scrive sulle pagine di Stores,
+ * misurato su Helienay e Aura Walk) OPPURE `/product-page/` nel percorso: il
+ * merchant può rinominare il prefisso (rilievo Kilo, #526), e nel dubbio il
+ * pulsante si vede.
+ */
+function nascondiFuoriDalProdottoWix(button: HTMLElement): void {
+  const wix = document.querySelector('meta[name="generator"]')?.getAttribute('content')?.trim().toLowerCase().startsWith('wix.com') ?? false;
+  if (!wix) return;
+  const prodotto =
+    // anche product.item / product.group di Open Graph (rilievo Kilo, #526)
+    document.querySelector('meta[property="og:type"]')?.getAttribute('content')?.trim().toLowerCase().startsWith('product') ||
+    location.pathname.includes('/product-page/');
+  button.style.display = prodotto ? 'block' : 'none';
 }
 
 /** Il primo punto d'aggancio noto presente nella pagina, dal più specifico. */
@@ -1447,6 +1455,7 @@ function injectButton(config: WidgetPublicConfig): void {
   if (container === document.body) {
     button.style.margin = '16px auto';
     button.style.display = 'block';
+    nascondiFuoriDalProdottoWix(button);
   } else {
     stileNelBlocco(button);
   }

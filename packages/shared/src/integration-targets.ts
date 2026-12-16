@@ -47,6 +47,19 @@ export const BUTTON_ANCHOR_ROWS = [
   // `cabina-prova` non è nello slot (slot occupato da un'altra app di try-on): prima il pulsante finiva
   // sotto il footer. Visto uguale su tre negozi (pulsante `add-to-cart` o `buy-now-button` dentro).
   { selector: '[data-hook="buy-now-button-container-first-row"]', platform: 'Wix' },
+  // Wix — la pagina prodotto nuova (Studio, 08/12/2026, helienaymoda.com): niente data-hook, niente
+  // slot per il Site Plugin, id generati. Restano il contenitore `data-semantic-classname="button"` e
+  // l'aria-label tradotto di «Aggiungi al carrello»: una parola per lingua del widget (+ pl, Mała Czarna).
+  // Misurato: 1 sola corrispondenza sulla pagina prodotto, 0 in home; il pulsante cade tra «Adicionar»
+  // e «Comprar» nella loro griglia, senza sovrapporsi. Il `:has()` non supportato si salta (trovaAncora).
+  // Rilievi Kilo (#525): fuori da header/footer, perché l'icona carrello («Carrinho com 0 itens») può
+  // avere lo stesso contenitore; `button` discendente, non figlio diretto, per un involucro in più.
+  // ⚠️ Niente `#PAGES_CONTAINER`: sui siti Studio non esiste (misurato su helienaymoda.com).
+  {
+    selector:
+      '[data-semantic-classname="button"]:not(header *, footer *):has(button:is([aria-label*="cart" i],[aria-label*="carrello" i],[aria-label*="carrinho" i],[aria-label*="carrito" i],[aria-label*="panier" i],[aria-label*="warenkorb" i],[aria-label*="keranjang" i],[aria-label*="koszyk" i]))',
+    platform: 'Wix',
+  },
 ] as const;
 
 /** Solo i selettori, nell'ordine: e' cio' che serve a `injectButton`. */

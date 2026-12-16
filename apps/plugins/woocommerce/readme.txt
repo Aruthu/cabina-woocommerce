@@ -5,7 +5,7 @@ Requires at least: 6.5
 Requires Plugins: woocommerce
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.11
+Stable tag: 1.3.12
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,7 +17,7 @@ Cabina is an AI virtual try-on and size recommendation plugin for WooCommerce. I
 
 With the virtual try-on, your customers can:
 
-* **Try on your garments virtually** using their own photo, or on one of 40 preset models
+* **Try on your garments virtually** using their own photo, or on one of 50 preset models
 * **See themselves wearing the garment** in a photorealistic AI-generated image
 * **Try up to three garments together** — a full outfit in one image
 * **Get a size recommendation** based on their measurements and on your size chart, with a fit preference (fitted, regular, relaxed) that the shopper chooses before the try-on: fitted is one size down, relaxed one size up
@@ -118,11 +118,17 @@ Yes. The plugin uses standard WooCommerce hooks. If your theme does not support 
 == Screenshots ==
 
 1. The try-on button on a product page
-2. Shoppers try garments on their own photo or on one of 40 preset models (8 shown, the others by age and body type)
+2. Shoppers try garments on their own photo or on one of 50 preset models (8 shown, the others by age and body type)
 3. The result, with a before/after slider and a size recommendation
 4. The Cabina Dashboard, where you customize the widget
 
 == Changelog ==
+
+= 1.3.12 =
+
+* Widget: on phones, a "Take a photo with the self-timer" button. The shopper props the phone upright and steps back: the photo is taken automatically after 15 seconds, hands free
+* Widget: on computers with a webcam, a "Take a photo with the webcam" button with the same countdown
+* Widget: mirror effect. While the try-on is generated, the shopper sees their photo with the recommended size above it, then the result fades in over the photo in the same frame
 
 = 1.3.11 =
 

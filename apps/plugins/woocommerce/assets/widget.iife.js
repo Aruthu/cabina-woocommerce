@@ -3724,7 +3724,19 @@
     // Wix Stores — la fila «Aggiungi al carrello / Compra ora» (19/11/2026). Serve quando il Site Plugin
     // `cabina-prova` non è nello slot (slot occupato da un'altra app di try-on): prima il pulsante finiva
     // sotto il footer. Visto uguale su tre negozi (pulsante `add-to-cart` o `buy-now-button` dentro).
-    { selector: '[data-hook="buy-now-button-container-first-row"]', platform: "Wix" }
+    { selector: '[data-hook="buy-now-button-container-first-row"]', platform: "Wix" },
+    // Wix — la pagina prodotto nuova (Studio, 08/12/2026, helienaymoda.com): niente data-hook, niente
+    // slot per il Site Plugin, id generati. Restano il contenitore `data-semantic-classname="button"` e
+    // l'aria-label tradotto di «Aggiungi al carrello»: una parola per lingua del widget (+ pl, Mała Czarna).
+    // Misurato: 1 sola corrispondenza sulla pagina prodotto, 0 in home; il pulsante cade tra «Adicionar»
+    // e «Comprar» nella loro griglia, senza sovrapporsi. Il `:has()` non supportato si salta (trovaAncora).
+    // Rilievi Kilo (#525): fuori da header/footer, perché l'icona carrello («Carrinho com 0 itens») può
+    // avere lo stesso contenitore; `button` discendente, non figlio diretto, per un involucro in più.
+    // ⚠️ Niente `#PAGES_CONTAINER`: sui siti Studio non esiste (misurato su helienaymoda.com).
+    {
+      selector: '[data-semantic-classname="button"]:not(header *, footer *):has(button:is([aria-label*="cart" i],[aria-label*="carrello" i],[aria-label*="carrinho" i],[aria-label*="carrito" i],[aria-label*="panier" i],[aria-label*="warenkorb" i],[aria-label*="keranjang" i],[aria-label*="koszyk" i]))',
+      platform: "Wix"
+    }
   ];
   const BUTTON_ANCHORS = BUTTON_ANCHOR_ROWS.map((r) => r.selector);
   const BUTTON_TARGET_ATTR = "data-cabina-target";
@@ -4401,6 +4413,69 @@
       }
       return { ok: false, errorCode: "INTERNAL_ERROR" };
     }
+  }
+  const DISSOLVENZA_MS = 900;
+  const ATTESA_MAX_MS = 5e3;
+  function creaSpecchio(foto, testoAttesa, colore) {
+    stile();
+    const el = document.createElement("div");
+    el.setAttribute("data-cabina-rendering", "");
+    el.setAttribute("data-cabina-specchio", "");
+    el.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px;text-align:center;";
+    const taglia = document.createElement("p");
+    taglia.setAttribute("data-cabina-specchio-taglia", "");
+    taglia.setAttribute("aria-live", "polite");
+    taglia.style.cssText = "margin:0;font-size:16px;font-weight:700;color:#1a1a1a;min-height:1.4em;";
+    const riquadro = document.createElement("div");
+    riquadro.style.cssText = "position:relative;overflow:hidden;border-radius:8px;height:min(400px,55vh);aspect-ratio:4/5;background:#f3f4f6;";
+    const img = document.createElement("img");
+    img.src = foto;
+    img.alt = "";
+    img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;";
+    const riflesso = document.createElement("div");
+    riflesso.setAttribute("data-cabina-specchio-riflesso", "");
+    riflesso.style.cssText = "position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,0.45) 50%,transparent 70%);background-size:250% 100%;animation:cabina-specchio 2.2s ease-in-out infinite;";
+    riquadro.append(img, riflesso);
+    const attesa = document.createElement("p");
+    attesa.style.cssText = "display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:#333;";
+    const punto = document.createElement("span");
+    punto.setAttribute("data-cabina-specchio-punto", "");
+    punto.style.cssText = `width:16px;height:16px;border:2px solid #e0e0e0;border-top-color:${colore};border-radius:50%;animation:cabina-spin 0.8s linear infinite;`;
+    attesa.append(punto, testoAttesa);
+    el.append(taglia, riquadro, attesa);
+    return {
+      el,
+      mostraTaglia(testo) {
+        taglia.textContent = testo;
+      },
+      async trasforma(url) {
+        const risultato = new Image();
+        risultato.alt = "";
+        risultato.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity ${DISSOLVENZA_MS}ms ease-in-out;`;
+        const caricata = await new Promise((ok) => {
+          const t = setTimeout(() => ok(false), ATTESA_MAX_MS);
+          risultato.onload = () => (clearTimeout(t), ok(true));
+          risultato.onerror = () => (clearTimeout(t), ok(false));
+          risultato.src = url;
+        });
+        if (!caricata || !el.isConnected) return;
+        riflesso.remove();
+        attesa.remove();
+        riquadro.appendChild(risultato);
+        const senzaMoto = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        if (senzaMoto) risultato.style.transition = "none";
+        void risultato.offsetWidth;
+        risultato.style.opacity = "1";
+        if (!senzaMoto) await new Promise((ok) => setTimeout(ok, DISSOLVENZA_MS + 100));
+      }
+    };
+  }
+  function stile() {
+    if (document.getElementById("cabina-specchio-styles")) return;
+    const s = document.createElement("style");
+    s.id = "cabina-specchio-styles";
+    s.textContent = "@keyframes cabina-specchio{from{background-position:150% 0}to{background-position:-100% 0}}@keyframes cabina-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion: reduce){[data-cabina-specchio-riflesso],[data-cabina-specchio-punto]{animation:none!important}}";
+    document.head.appendChild(s);
   }
   const localeCache = /* @__PURE__ */ new Map();
   const inFlightLocales = /* @__PURE__ */ new Map();
@@ -5126,6 +5201,8 @@
   }
   const PRIVACY_URL = "https://cabina.io/privacy";
   const TERMS_URL = "https://cabina.io/termini";
+  const CAMERA_ICON = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>';
+  const WEBCAM_COUNTDOWN_S = 15;
   const HEIC_CONVERT_MAX_BYTES = 3e6;
   function createPhotoCapture(strings, callbacks) {
     const fragment = document.createDocumentFragment();
@@ -5222,12 +5299,31 @@
       fileInput.click();
     });
     buttonRow.appendChild(uploadBtn);
+    const telefono = !!window.matchMedia?.("(pointer: coarse)").matches;
+    const webcamBtn = document.createElement("button");
+    webcamBtn.innerHTML = CAMERA_ICON;
+    webcamBtn.append(telefono ? strings.timerButton : strings.webcamButton);
+    webcamBtn.setAttribute("data-cabina-webcam-btn", "");
+    webcamBtn.style.cssText = `${buttonStyle$1()};font-weight:700;color:#000;display:inline-flex;align-items:center;gap:8px`;
+    webcamBtn.addEventListener("click", () => void avviaWebcam());
+    if (telefono && navigator.mediaDevices) buttonRow.appendChild(webcamBtn);
+    else {
+      navigator.mediaDevices?.enumerateDevices?.().then(
+        (d) => d.some((x) => x.kind === "videoinput") && buttonRow.appendChild(webcamBtn),
+        () => {
+        }
+      );
+    }
     container.appendChild(buttonRow);
     fragment.appendChild(container);
+    let fermaWebcam = null;
     function applyConsentState() {
       const given = consentCheckbox.checked;
-      uploadBtn.disabled = !given;
-      uploadBtn.style.cursor = given ? "pointer" : "not-allowed";
+      if (!given) fermaWebcam?.();
+      for (const btn of [uploadBtn, webcamBtn]) {
+        btn.disabled = !given;
+        btn.style.cursor = given ? "pointer" : "not-allowed";
+      }
       consentHint.textContent = given ? "" : strings.consentRequired;
     }
     applyConsentState();
@@ -5275,6 +5371,7 @@
     }
     let selectionToken = 0;
     async function handleFile(file) {
+      fermaWebcam?.();
       hideError();
       const token = ++selectionToken;
       const validation = validatePhotoFile(file);
@@ -5325,6 +5422,71 @@
         callbacks.onPhotoReady(downscaled);
       }
     }
+    async function avviaWebcam() {
+      if (!consentCheckbox.checked) return;
+      if (fermaWebcam) return fermaWebcam();
+      hideError();
+      clearPhoto();
+      webcamBtn.disabled = true;
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } }
+        });
+      } catch {
+        applyConsentState();
+        showError(strings.webcamError);
+        return;
+      }
+      applyConsentState();
+      const video = document.createElement("video");
+      video.autoplay = true;
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+      video.addEventListener("loadedmetadata", () => {
+        if (video.isConnected) preview.style.aspectRatio = `${larghezzaRitaglio(video)}/${video.videoHeight}`;
+      });
+      video.style.cssText = "width:100%;height:100%;object-fit:cover;transform:scaleX(-1);";
+      const conto = document.createElement("div");
+      conto.setAttribute("data-cabina-webcam-countdown", "");
+      conto.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:700;color:#fff;text-shadow:0 0 12px #000;";
+      const stile2 = preview.style.cssText;
+      preview.style.cssText = `${stile2};width:auto;height:min(400px,55vh);aspect-ratio:4/5;margin-left:auto;margin-right:auto;`;
+      preview.replaceChildren(video, conto);
+      qualityIndicator.textContent = telefono ? strings.timerHint : strings.webcamHint;
+      qualityIndicator.style.color = "#1a1a1a";
+      preview.scrollIntoView?.({ block: "nearest" });
+      let resta = WEBCAM_COUNTDOWN_S;
+      conto.textContent = String(resta);
+      const timer = setInterval(() => {
+        if (!container.isConnected) return fermaWebcam?.();
+        conto.textContent = String(--resta);
+        if (resta <= 0) void scatta(video);
+      }, 1e3);
+      fermaWebcam = () => {
+        fermaWebcam = null;
+        clearInterval(timer);
+        stream.getTracks().forEach((t) => t.stop());
+        preview.style.cssText = stile2;
+        preview.replaceChildren();
+        qualityIndicator.textContent = "";
+      };
+      if (!container.isConnected || !consentCheckbox.checked) fermaWebcam();
+    }
+    async function scatta(video) {
+      const h = video.videoHeight;
+      const w = larghezzaRitaglio(video);
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      if (w) canvas.getContext("2d")?.drawImage(video, (video.videoWidth - w) / 2, 0, w, h, 0, 0, w, h);
+      fermaWebcam?.();
+      const blob = w ? await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.92)) : null;
+      if (!container.isConnected || !consentCheckbox.checked) return;
+      if (!blob) return showError(strings.webcamError);
+      await handleFile(new File([blob], "webcam.jpg", { type: "image/jpeg" }));
+    }
     fileInput.addEventListener("change", () => {
       const file = fileInput.files?.[0];
       if (file) handleFile(file);
@@ -5353,6 +5515,9 @@
         target.appendChild(document.createTextNode(pezzo));
       }
     }
+  }
+  function larghezzaRitaglio(video) {
+    return Math.min(video.videoWidth, Math.round(video.videoHeight * 4 / 5));
   }
   function buttonStyle$1() {
     return [
@@ -8607,6 +8772,32 @@
       content.insertBefore(button, content.firstChild);
     }
   }
+  function calcolaTaglia(apiKey2, baseUrl) {
+    const m = widgetContext.measures;
+    const hasMeasures = m != null && (m.heightCm != null || m.bustCm != null || m.waistCm != null || m.hipsCm != null);
+    if (!hasMeasures) return Promise.resolve(null);
+    const measuresForCalc = { ...m };
+    const footEstimated = measuresForCalc.footCm == null && measuresForCalc.heightCm != null;
+    if (footEstimated) measuresForCalc.footCm = stimaPiedeDaAltezza(measuresForCalc.heightCm);
+    return (sizeTables ? Promise.resolve(sizeTables) : fetchSizeTables(apiKey2, baseUrl).then((t) => {
+      const r = t && perQuestoProdotto(t, window.location.href);
+      if (r) sizeTables = r;
+      return r;
+    })).then((tables) => {
+      if (!tables || tables.length === 0) return void 0;
+      const scelta = recommendFromTables(measuresForCalc, tables, {
+        measureSource: widgetContext.measureSource ?? void 0,
+        garment: garmentAnalysis,
+        footEstimated,
+        fit: widgetContext.fit ?? void 0,
+        perChi: rispostaPerChi
+      });
+      console.log(
+        `[widget] size-table=${scelta?.table.name ?? "-"} category=${garmentAnalysis?.category ?? "unknown"} candidate=${scelta?.candidates ?? 0}`
+      );
+      return scelta?.recommendation ?? null;
+    });
+  }
   function renderState(button) {
     switch (widgetContext.state) {
       case "idle":
@@ -8667,6 +8858,11 @@
             title: getLocaleString("photo.title"),
             postureHint: getLocaleString("photo.posture_hint"),
             uploadButton: getLocaleString("photo.upload_button"),
+            timerButton: getLocaleStringDefault("photo.timer_button", "Take a photo with the self-timer"),
+            timerHint: getLocaleStringDefault("photo.timer_hint", "Prop your phone upright and step back until you see your whole body: the photo is taken automatically."),
+            webcamButton: getLocaleStringDefault("photo.webcam_button", "Take a photo with your webcam"),
+            webcamHint: getLocaleStringDefault("photo.webcam_hint", "Step back until you see your whole body: the photo is taken automatically."),
+            webcamError: getLocaleStringDefault("photo.webcam_error", "Camera unavailable: allow access in your browser or upload a photo."),
             fileTooLarge: getLocaleString("photo.file_too_large"),
             unsupportedFormat: getLocaleString("photo.unsupported_format"),
             heicNotSupported: getLocaleStringOr("photo.heic_not_supported", "photo.unsupported_format"),
@@ -8946,49 +9142,19 @@
         if (!content) return;
         content.innerHTML = "";
         restoreDragHandle(content);
-        const loadingText = getLocaleString("rendering.loading");
-        const spinner = document.createElement("div");
-        spinner.setAttribute("data-cabina-rendering", "");
-        spinner.style.cssText = [
-          "display:flex",
-          "flex-direction:column",
-          "align-items:center",
-          "justify-content:center",
-          "gap:16px",
-          "padding:32px",
-          "text-align:center"
-        ].join(";");
-        const spinnerDot = document.createElement("div");
-        spinnerDot.style.cssText = [
-          "width:40px",
-          "height:40px",
-          "border:3px solid #e0e0e0",
-          `border-top-color:${currentPrimaryColor}`,
-          "border-radius:50%",
-          "animation:cabina-spin 0.8s linear infinite"
-        ].join(";");
-        spinner.appendChild(spinnerDot);
-        const label = document.createElement("p");
-        label.textContent = loadingText;
-        label.style.cssText = "color:#333;font-size:14px;margin:0;";
-        spinner.appendChild(label);
+        const specchio = creaSpecchio(photoData, getLocaleString("rendering.loading"), currentPrimaryColor);
         if (garmentAnalysis && CATEGORIE_CON_AVVISO.includes(garmentAnalysis.category) && garmentAnalysis.confidence > 0.7) {
           const note = document.createElement("p");
           note.setAttribute("data-cabina-garment-note", "");
           note.textContent = getLocaleString("garment.not_clothing_note");
           note.style.cssText = "color:#6b7280;font-size:12px;margin:0;";
-          spinner.appendChild(note);
+          specchio.el.appendChild(note);
         }
-        content.appendChild(spinner);
-        if (!document.getElementById("cabina-rendering-styles")) {
-          const style = document.createElement("style");
-          style.id = "cabina-rendering-styles";
-          style.textContent = `
-          @keyframes cabina-spin {
-            to { transform: rotate(360deg); }
-          }
-        `;
-          document.head.appendChild(style);
+        content.appendChild(specchio.el);
+        if (apiKey2) {
+          void calcolaTaglia(apiKey2, baseUrl).then((r) => {
+            if (r && content.isConnected) specchio.mostraTaglia(`${getLocaleString("size.recommended")}: ${r.size}`);
+          });
         }
         const productImageUrl = extractProductImageUrl();
         if (!productImageUrl) {
@@ -9021,11 +9187,14 @@
             return;
           }
           lastTryonResultId = esito.resultId;
-          widgetContext = widgetReducer(widgetContext, {
-            type: "RENDER_SUCCESS",
-            results: [esito.url]
+          return specchio.trasforma(esito.url).then(() => {
+            if (!content.isConnected) return;
+            widgetContext = widgetReducer(widgetContext, {
+              type: "RENDER_SUCCESS",
+              results: [esito.url]
+            });
+            renderState(button);
           });
-          renderState(button);
         }).catch(() => {
           widgetContext = widgetReducer(widgetContext, { type: "RENDER_ERROR", error: "technical" });
           renderState(button);
@@ -9075,32 +9244,11 @@
           outfitAttivo && widgetContext.selectedGarments?.[0] ? { capoPagina: widgetContext.selectedGarments[0], categoriaPagina: garmentAnalysis?.category ?? null } : void 0
         );
         if (apiKeyForCalc) {
-          const hasMeasures = widgetContext.measures != null && (widgetContext.measures.heightCm != null || widgetContext.measures.bustCm != null || widgetContext.measures.waistCm != null || widgetContext.measures.hipsCm != null);
-          if (!hasMeasures) {
-            widgetContext = { ...widgetContext, recommendedSize: null };
-            updateSizeBadge(null);
-          } else {
-            const measuresForCalc = { ...widgetContext.measures };
-            const footEstimated = measuresForCalc.footCm == null && measuresForCalc.heightCm != null;
-            if (footEstimated) measuresForCalc.footCm = stimaPiedeDaAltezza(measuresForCalc.heightCm);
-            (sizeTables ? Promise.resolve(sizeTables) : fetchSizeTables(apiKeyForCalc, baseUrlForCalc).then((t) => t && perQuestoProdotto(t, window.location.href))).then((tables) => {
-              if (tables && tables.length > 0) {
-                const scelta = recommendFromTables(measuresForCalc, tables, {
-                  measureSource: widgetContext.measureSource ?? void 0,
-                  garment: garmentAnalysis,
-                  footEstimated,
-                  fit: widgetContext.fit ?? void 0,
-                  perChi: rispostaPerChi
-                });
-                console.log(
-                  `[widget] size-table=${scelta?.table.name ?? "-"} category=${garmentAnalysis?.category ?? "unknown"} candidate=${scelta?.candidates ?? 0}`
-                );
-                const recommendation = scelta?.recommendation ?? null;
-                widgetContext = { ...widgetContext, recommendedSize: recommendation };
-                updateSizeBadge(recommendation);
-              }
-            });
-          }
+          void calcolaTaglia(apiKeyForCalc, baseUrlForCalc).then((r) => {
+            if (r === void 0) return;
+            widgetContext = { ...widgetContext, recommendedSize: r };
+            updateSizeBadge(r);
+          });
         }
         break;
       }
@@ -9127,6 +9275,8 @@
         if (ancora && ancora.parentElement !== document.body && !bottoneIniettato.contains(ancora)) {
           ancora.insertAdjacentElement("afterend", bottoneIniettato);
           stileNelBlocco(bottoneIniettato);
+        } else {
+          nascondiFuoriDalProdottoWix(bottoneIniettato);
         }
         return;
       }
@@ -9146,6 +9296,15 @@
       return;
     }
     osservatoreBottone = osservatore;
+  }
+  function nascondiFuoriDalProdottoWix(button) {
+    const wix = document.querySelector('meta[name="generator"]')?.getAttribute("content")?.trim().toLowerCase().startsWith("wix.com") ?? false;
+    if (!wix) return;
+    const prodotto = (
+      // anche product.item / product.group di Open Graph (rilievo Kilo, #526)
+      document.querySelector('meta[property="og:type"]')?.getAttribute("content")?.trim().toLowerCase().startsWith("product") || location.pathname.includes("/product-page/")
+    );
+    button.style.display = prodotto ? "block" : "none";
   }
   function trovaAncora() {
     for (const selector of BUTTON_ANCHORS) {
@@ -9210,6 +9369,7 @@
     if (container === document.body) {
       button.style.margin = "16px auto";
       button.style.display = "block";
+      nascondiFuoriDalProdottoWix(button);
     } else {
       stileNelBlocco(button);
     }

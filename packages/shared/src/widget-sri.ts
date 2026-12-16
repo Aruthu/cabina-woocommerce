@@ -217,7 +217,7 @@
 // categoria e giudice passa da Novita AI a Vercel AI Gateway (modello OpenAI,
 // host Azure con zero conservazione), perché Novita ritira il modello il 09/10.
 // Cambiano i dizionari (7 lingue) E `CURRENT_PHOTO_CONSENT_VERSION` nel codice.
-export const WIDGET_SRI ='sha384-kWrQZjdJpMyjF/kh1NH+e2C+OHu/LfNIzJNUVEcOmdPTBYGLpUoV5dNuHplgdUud';
+export const WIDGET_SRI ='sha384-BKDrRac+eOpD/ZM9QY0CmNymNe60Vr1kjEbrm8ClWsS7dPtkfursuZTuLgkfyPpp';
 
 /**
  * URL pubblico del bundle widget. Fonte unica per snippet manuale, ScriptTag
