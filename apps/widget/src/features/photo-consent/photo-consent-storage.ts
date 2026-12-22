@@ -58,8 +58,14 @@ const STORAGE_PREFIX = 'cabina_photo_consent_';
  * `vite.config.ts` più il `prebuild` del dashboard — quindi non c'è nulla da
  * sincronizzare a mano. `i18n/locales-allineati.test.ts` verifica che tutte e
  * cinque nominino il fornitore giusto.
+ *
+ * 6 (20/12/2026): chi carica la foto dichiara di poterla usare e, se ritrae un minore,
+ * di esserne genitore o tutore e di rispondere dell'uso (Arou, dopo la foto di una
+ * probabile minorenne su helma.es). Stessi destinatari e stessi scopi della 5: il controllo
+ * del corpo (`tryon-corpo.ts`) gira solo sulle preset e il testo non lo nomina. Per accenderlo
+ * sulle foto caricate serve una versione nuova che lo dica.
  */
-export const CURRENT_PHOTO_CONSENT_VERSION = 5;
+export const CURRENT_PHOTO_CONSENT_VERSION = 6;
 
 export type { PhotoConsentState };
 

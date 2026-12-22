@@ -25,10 +25,11 @@
     "quality_optimal": "Excellente",
     "quality_sufficient": "Suffisante",
     "quality_low": "Basse",
-    "consent_text": "J'accepte que ma photo soit envoyée à des services d'IA externes — PrunaAI (États-Unis) pour générer l'essayage, et Vercel AI Gateway (États-Unis ; un modèle OpenAI hébergé sur Microsoft Azure) pour estimer mes mesures et vérifier que le vêtement du résultat est bien le vrai — et j'accepte les {termini} et la {privacy}. Je confirme avoir au moins 18 ans.",
+    "consent_text": "J'accepte que ma photo soit envoyée à des services d'IA externes — PrunaAI (États-Unis) pour générer l'essayage, et Vercel AI Gateway (États-Unis ; un modèle OpenAI hébergé sur Microsoft Azure) pour estimer mes mesures et vérifier que le vêtement du résultat est bien le vrai — et j'accepte les {termini} et la {privacy}. Je confirme avoir au moins 18 ans et avoir le droit d'utiliser cette photo : la personne représentée, c'est moi, ou elle m'a donné son accord. Si elle est mineure, je déclare en être le parent ou le tuteur légal et j'assume la responsabilité de l'utilisation de la photo.",
     "consent_terms_label": "Conditions générales",
     "consent_privacy_label": "Politique de confidentialité",
-    "consent_required": "Acceptez les conditions générales et la politique de confidentialité pour envoyer votre photo"
+    "consent_required": "Acceptez les conditions générales et la politique de confidentialité pour envoyer votre photo",
+    "loading": "Chargement de la photo…"
   },
   "form": {
     "title": "Vos mesures",
@@ -67,6 +68,8 @@
     "loading": "Traitement en cours...",
     "unavailable": "L'essayage a échoué. Réessayez dans un instant.",
     "quota_exceeded": "Les essayages disponibles pour cette boutique sont épuisés pour ce mois-ci. Revenez plus tard.",
+    "content_not_allowed": "Cet article ne peut pas être essayé dans l'app Cabina : la lingerie, les maillots de bain et les vêtements transparents sont exclus.",
+    "no_person": "Nous ne voyons personne sur la photo. Importez une photo où l'on vous voit, de la tête aux pieds.",
     "consent_required": "Sans votre consentement, nous ne pouvons pas générer l'essayage à partir de votre photo. Vous pouvez essayer le vêtement sur un mannequin Cabina : aucune photo n'est nécessaire."
   },
   "tryon": {

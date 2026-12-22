@@ -25,10 +25,11 @@
     "quality_optimal": "Ótima",
     "quality_sufficient": "Suficiente",
     "quality_low": "Baixa",
-    "consent_text": "Concordo com o envio da minha foto para serviços externos de inteligência artificial — PrunaAI (Estados Unidos) para gerar a prova, e Vercel AI Gateway (Estados Unidos; um modelo da OpenAI hospedado na Microsoft Azure) para estimar as medidas e verificar se a peça no resultado é a verdadeira — e aceito {termini} e {privacy}. Confirmo que tenho pelo menos 18 anos.",
+    "consent_text": "Concordo com o envio da minha foto para serviços externos de inteligência artificial — PrunaAI (Estados Unidos) para gerar a prova, e Vercel AI Gateway (Estados Unidos; um modelo da OpenAI hospedado na Microsoft Azure) para estimar as medidas e verificar se a peça no resultado é a verdadeira — e aceito {termini} e {privacy}. Confirmo que tenho pelo menos 18 anos e que tenho o direito de usar esta foto: a pessoa retratada sou eu, ou ela me deu permissão. Se for menor de idade, declaro ser mãe, pai ou responsável legal dela e assumo a responsabilidade pelo uso da foto.",
     "consent_terms_label": "Termos e condições",
     "consent_privacy_label": "Política de privacidade",
-    "consent_required": "Aceite os termos e condições e a política de privacidade para enviar sua foto"
+    "consent_required": "Aceite os termos e condições e a política de privacidade para enviar sua foto",
+    "loading": "Carregando a foto…"
   },
   "form": {
     "title": "Suas medidas",
@@ -67,6 +68,8 @@
     "loading": "Processando...",
     "unavailable": "Não foi possível fazer a prova. Tente novamente em alguns instantes.",
     "quota_exceeded": "As provas disponíveis desta loja acabaram neste mês. Tente novamente mais tarde.",
+    "content_not_allowed": "Esta peça não pode ser provada no app Cabina: roupas íntimas, moda praia e peças transparentes estão excluídas.",
+    "no_person": "Não vemos uma pessoa na foto. Envie uma foto em que você apareça, da cabeça aos pés.",
     "consent_required": "Sem o seu consentimento não podemos gerar a prova com a sua foto. Você pode provar a peça em uma modelo Cabina: não é preciso nenhuma foto."
   },
   "tryon": {

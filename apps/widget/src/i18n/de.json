@@ -25,10 +25,11 @@
     "quality_optimal": "Hervorragend",
     "quality_sufficient": "Ausreichend",
     "quality_low": "Niedrig",
-    "consent_text": "Ich willige ein, dass mein Foto an externe KI-Dienste gesendet wird — PrunaAI (USA) zur Erzeugung der Anprobe und Vercel AI Gateway (USA; ein OpenAI-Modell, das auf Microsoft Azure läuft) zur Schätzung meiner Maße und zur Prüfung, dass das Kleidungsstück im Ergebnis das echte ist — und ich akzeptiere die {termini} und die {privacy}. Ich bestätige, dass ich mindestens 18 Jahre alt bin.",
+    "consent_text": "Ich willige ein, dass mein Foto an externe KI-Dienste gesendet wird — PrunaAI (USA) zur Erzeugung der Anprobe und Vercel AI Gateway (USA; ein OpenAI-Modell, das auf Microsoft Azure läuft) zur Schätzung meiner Maße und zur Prüfung, dass das Kleidungsstück im Ergebnis das echte ist — und ich akzeptiere die {termini} und die {privacy}. Ich bestätige, dass ich mindestens 18 Jahre alt bin und dieses Foto verwenden darf: Die abgebildete Person bin ich, oder sie hat mir die Erlaubnis gegeben. Ist sie minderjährig, erkläre ich, ihr Elternteil oder gesetzlicher Vormund zu sein, und übernehme die Verantwortung für die Verwendung des Fotos.",
     "consent_terms_label": "AGB",
     "consent_privacy_label": "Datenschutzerklärung",
-    "consent_required": "Akzeptieren Sie die AGB und die Datenschutzerklärung, um Ihr Foto hochzuladen"
+    "consent_required": "Akzeptieren Sie die AGB und die Datenschutzerklärung, um Ihr Foto hochzuladen",
+    "loading": "Foto wird geladen…"
   },
   "form": {
     "title": "Ihre Maße",
@@ -67,6 +68,8 @@
     "loading": "Verarbeitung läuft...",
     "unavailable": "Anprobe fehlgeschlagen. Bitte in einem Moment erneut versuchen.",
     "quota_exceeded": "Die verfügbaren Anproben dieses Shops sind für diesen Monat aufgebraucht. Bitte später erneut versuchen.",
+    "content_not_allowed": "Dieses Teil kann in der Cabina-App nicht anprobiert werden: Unterwäsche, Bademode und durchsichtige Kleidung sind ausgeschlossen.",
+    "no_person": "Auf dem Foto ist keine Person zu sehen. Lade ein Foto hoch, das dich von Kopf bis Fuß zeigt.",
     "consent_required": "Ohne Ihre Einwilligung können wir die Anprobe mit Ihrem Foto nicht erzeugen. Sie können das Kleidungsstück an einem Cabina-Model anprobieren – ganz ohne Foto."
   },
   "tryon": {

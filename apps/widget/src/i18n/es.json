@@ -25,10 +25,11 @@
     "quality_optimal": "Excelente",
     "quality_sufficient": "Suficiente",
     "quality_low": "Baja",
-    "consent_text": "Doy mi consentimiento para enviar mi foto a servicios de IA externos — PrunaAI (Estados Unidos) para generar la prueba, y Vercel AI Gateway (Estados Unidos; un modelo de OpenAI alojado en Microsoft Azure) para estimar mis medidas y comprobar que la prenda del resultado sea la real — y acepto los {termini} y la {privacy}. Confirmo que tengo al menos 18 años.",
+    "consent_text": "Doy mi consentimiento para enviar mi foto a servicios de IA externos — PrunaAI (Estados Unidos) para generar la prueba, y Vercel AI Gateway (Estados Unidos; un modelo de OpenAI alojado en Microsoft Azure) para estimar mis medidas y comprobar que la prenda del resultado sea la real — y acepto los {termini} y la {privacy}. Confirmo que tengo al menos 18 años y que tengo derecho a usar esta foto: la persona que aparece soy yo, o me ha dado su permiso. Si es menor de edad, declaro ser su madre, padre o tutor legal y asumo la responsabilidad del uso de la foto.",
     "consent_terms_label": "Términos y condiciones",
     "consent_privacy_label": "Política de privacidad",
-    "consent_required": "Acepta los términos y condiciones y la política de privacidad para subir tu foto"
+    "consent_required": "Acepta los términos y condiciones y la política de privacidad para subir tu foto",
+    "loading": "Cargando la foto…"
   },
   "form": {
     "title": "Tus medidas",
@@ -67,6 +68,8 @@
     "loading": "Procesando...",
     "unavailable": "La prueba no se ha completado. Inténtalo de nuevo en un momento.",
     "quota_exceeded": "Las pruebas disponibles para esta tienda se han agotado este mes. Vuelve más adelante.",
+    "content_not_allowed": "Esta prenda no se puede probar en la app Cabina: la ropa interior, los bañadores y las prendas transparentes están excluidos.",
+    "no_person": "No vemos a ninguna persona en la foto. Sube una foto en la que se te vea, de la cabeza a los pies.",
     "consent_required": "Sin tu consentimiento no podemos generar la prueba con tu foto. Puedes probar la prenda en una modelo de Cabina: no hace falta ninguna foto."
   },
   "tryon": {

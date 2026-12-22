@@ -472,6 +472,8 @@ export function renderRenderErrorBanner(content: Element, error: string | null):
   // d'uscita), il servizio non risponde (riprovare ha senso).
   const chiavi: Record<string, string> = {
     quota: 'rendering.quota_exceeded',
+    content: 'rendering.content_not_allowed',
+    person: 'rendering.no_person',
     consent: 'rendering.consent_required',
     technical: 'rendering.unavailable',
   };
@@ -672,6 +674,7 @@ function renderState(button: HTMLElement): void {
           consentPrivacyLabel: getLocaleString('photo.consent_privacy_label'),
           consentTermsLabel: getLocaleString('photo.consent_terms_label'),
           consentRequired: getLocaleString('photo.consent_required'),
+          loading: getLocaleStringDefault('photo.loading', 'Loading your photo…'),
         },
         {
           // HEIC di Samsung/iPhone che il browser non apre: lo converte il server (24/11/2026).

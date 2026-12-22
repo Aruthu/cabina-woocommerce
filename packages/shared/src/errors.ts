@@ -34,7 +34,12 @@ export type ErrorCode =
   | 'PERMISSION_MISSING'
   // Story 14.2: la chiave del merchant non si può rileggere (`api_key_enc`
   // assente, merchant di prima del 05/09): va rigenerata dal pannello.
-  | 'API_KEY_NOT_RECOVERABLE';
+  | 'API_KEY_NOT_RECOVERABLE'
+  // 17/12/2026, app Cabina: intimo, costume, capo trasparente o risultato con nudità
+  // (policy di Google Play). Distinto da RENDER_FAILED: riprovare non serve.
+  | 'CONTENT_NOT_ALLOWED'
+  // 17/12/2026: la foto della persona non mostra nessuno (un capo, un oggetto).
+  | 'NO_PERSON_IN_PHOTO';
 
 /**
  * Sentinella usata dal widget per riconoscere l'indisponibilità della vision

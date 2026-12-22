@@ -4324,7 +4324,9 @@
       const body = await res.json().catch(() => null);
       if (!res.ok || body?.error || !body?.data) {
         const quota = body?.error?.code === "GENERATIVE_QUOTA_EXCEEDED";
-        return { ok: false, reason: quota ? "quota" : "technical" };
+        const contenuto = body?.error?.code === "CONTENT_NOT_ALLOWED";
+        const persona = body?.error?.code === "NO_PERSON_IN_PHOTO";
+        return { ok: false, reason: quota ? "quota" : contenuto ? "content" : persona ? "person" : "technical" };
       }
       return { ok: true, ...body.data };
     } catch {
@@ -5384,6 +5386,8 @@
         }
         return;
       }
+      qualityIndicator.textContent = strings.loading;
+      qualityIndicator.style.color = "#16a34a";
       let dataUrl;
       try {
         dataUrl = await readFileAsDataUrl(file);
@@ -6122,7 +6126,7 @@
     }
   }
   const STORAGE_PREFIX = "cabina_photo_consent_";
-  const CURRENT_PHOTO_CONSENT_VERSION = 5;
+  const CURRENT_PHOTO_CONSENT_VERSION = 6;
   function getKey(apiKey2) {
     return `${STORAGE_PREFIX}${apiKey2}`;
   }
@@ -8397,6 +8401,11 @@
         from { opacity: 0; }
         to { opacity: 1; }
       }
+      /* La lente di WooCommerce (z-index 99) copriva la ✕ della prova.
+         Da body: ingrandita, la prova esce dalla galleria. */
+      body:has([data-cabina-tryon-inline]) .woocommerce-product-gallery__trigger {
+        visibility: hidden;
+      }
     `;
       document.head.appendChild(style);
     }
@@ -8732,6 +8741,8 @@
     banner.setAttribute("data-cabina-error", "");
     const chiavi = {
       quota: "rendering.quota_exceeded",
+      content: "rendering.content_not_allowed",
+      person: "rendering.no_person",
       consent: "rendering.consent_required",
       technical: "rendering.unavailable"
     };
@@ -8872,7 +8883,8 @@
             consentText: getLocaleString("photo.consent_text"),
             consentPrivacyLabel: getLocaleString("photo.consent_privacy_label"),
             consentTermsLabel: getLocaleString("photo.consent_terms_label"),
-            consentRequired: getLocaleString("photo.consent_required")
+            consentRequired: getLocaleString("photo.consent_required"),
+            loading: getLocaleStringDefault("photo.loading", "Loading your photo…")
           },
           {
             // HEIC di Samsung/iPhone che il browser non apre: lo converte il server (24/11/2026).

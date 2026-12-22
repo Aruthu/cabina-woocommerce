@@ -25,10 +25,11 @@
     "quality_optimal": "Sangat baik",
     "quality_sufficient": "Cukup",
     "quality_low": "Rendah",
-    "consent_text": "Saya setuju foto saya dikirim ke layanan kecerdasan buatan eksternal — PrunaAI (Amerika Serikat) untuk membuat hasil coba, dan Vercel AI Gateway (Amerika Serikat; model OpenAI yang dijalankan di Microsoft Azure) untuk memperkirakan ukuran dan memeriksa bahwa pakaian pada hasil adalah yang asli — dan saya menerima {termini} serta {privacy}. Saya menyatakan bahwa saya berusia minimal 18 tahun.",
+    "consent_text": "Saya setuju foto saya dikirim ke layanan kecerdasan buatan eksternal — PrunaAI (Amerika Serikat) untuk membuat hasil coba, dan Vercel AI Gateway (Amerika Serikat; model OpenAI yang dijalankan di Microsoft Azure) untuk memperkirakan ukuran dan memeriksa bahwa pakaian pada hasil adalah yang asli — dan saya menerima {termini} serta {privacy}. Saya menyatakan bahwa saya berusia minimal 18 tahun dan berhak menggunakan foto ini: orang di foto adalah saya, atau ia telah memberi saya izin. Jika ia di bawah umur, saya menyatakan bahwa saya adalah orang tua atau wali sahnya dan bertanggung jawab atas penggunaan foto ini.",
     "consent_terms_label": "Syarat dan ketentuan",
     "consent_privacy_label": "Kebijakan privasi",
-    "consent_required": "Terima syarat dan ketentuan serta kebijakan privasi untuk mengunggah foto Anda"
+    "consent_required": "Terima syarat dan ketentuan serta kebijakan privasi untuk mengunggah foto Anda",
+    "loading": "Memuat foto…"
   },
   "form": {
     "title": "Ukuran tubuh Anda",
@@ -67,6 +68,8 @@
     "loading": "Sedang diproses...",
     "unavailable": "Gagal mencoba. Silakan coba lagi sebentar lagi.",
     "quota_exceeded": "Kuota coba toko ini untuk bulan ini sudah habis. Silakan coba lagi nanti.",
+    "content_not_allowed": "Pakaian ini tidak bisa dicoba di aplikasi Cabina: pakaian dalam, pakaian renang, dan pakaian tembus pandang tidak diizinkan.",
+    "no_person": "Kami tidak melihat orang di foto. Unggah foto yang menampilkan Anda dari kepala hingga kaki.",
     "consent_required": "Tanpa persetujuan Anda, kami tidak dapat membuat hasil coba dengan foto Anda. Anda dapat mencoba pakaian ini pada model Cabina: tidak perlu foto."
   },
   "tryon": {

@@ -5,7 +5,7 @@ Requires at least: 6.5
 Requires Plugins: woocommerce
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.12
+Stable tag: 1.3.13
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -123,6 +123,13 @@ Yes. The plugin uses standard WooCommerce hooks. If your theme does not support 
 4. The Cabina Dashboard, where you customize the widget
 
 == Changelog ==
+
+= 1.3.13 =
+
+* Photo consent updated: shoppers who upload a photo now also confirm that they have the right to use it and, if it shows a minor, that they are the parent or legal guardian
+* Widget: a "Loading your photo…" message appears while the chosen photo is being prepared
+* Widget: when the photo does not show a person, the shopper is told so and asked for another photo, instead of seeing a generic error
+* Fixed: the WooCommerce gallery magnifier no longer covers the button that closes the try-on
 
 = 1.3.12 =
 

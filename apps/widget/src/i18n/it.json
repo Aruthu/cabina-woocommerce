@@ -25,10 +25,11 @@
     "quality_optimal": "Ottima",
     "quality_sufficient": "Sufficiente",
     "quality_low": "Bassa",
-    "consent_text": "Acconsento all'invio della mia foto a servizi di intelligenza artificiale esterni — PrunaAI (Stati Uniti) per generare la prova, e Vercel AI Gateway (Stati Uniti; un modello OpenAI ospitato su Microsoft Azure) per stimare le misure e controllare che il capo nel risultato sia quello vero — e accetto {termini} e {privacy}. Confermo di avere almeno 18 anni.",
+    "consent_text": "Acconsento all'invio della mia foto a servizi di intelligenza artificiale esterni — PrunaAI (Stati Uniti) per generare la prova, e Vercel AI Gateway (Stati Uniti; un modello OpenAI ospitato su Microsoft Azure) per stimare le misure e controllare che il capo nel risultato sia quello vero — e accetto {termini} e {privacy}. Confermo di avere almeno 18 anni e di avere il diritto di usare questa foto: la persona ritratta sono io, oppure mi ha dato il permesso. Se è minorenne, dichiaro di esserne il genitore o il tutore legale e mi assumo la responsabilità dell'uso della foto.",
     "consent_terms_label": "Termini e condizioni",
     "consent_privacy_label": "Informativa privacy",
-    "consent_required": "Accetta i termini e condizioni e l'informativa privacy per caricare la tua foto"
+    "consent_required": "Accetta i termini e condizioni e l'informativa privacy per caricare la tua foto",
+    "loading": "Sto caricando la foto…"
   },
   "form": {
     "title": "Le tue misure",
@@ -67,6 +68,8 @@
     "loading": "Elaborazione in corso...",
     "unavailable": "Prova non riuscita. Riprova tra qualche istante.",
     "quota_exceeded": "Le prove disponibili per questo negozio sono esaurite per questo mese. Riprova più avanti.",
+    "content_not_allowed": "Questo capo non si può provare nell'app Cabina: intimo, costumi e capi trasparenti sono esclusi.",
+    "no_person": "Nella foto non vediamo una persona. Carica una foto in cui ti si veda, dalla testa ai piedi.",
     "consent_required": "Senza il tuo consenso non possiamo generare la prova con la tua foto. Puoi provare il capo su una modella Cabina: non serve nessuna foto."
   },
   "tryon": {

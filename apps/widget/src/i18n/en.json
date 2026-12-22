@@ -25,10 +25,11 @@
     "quality_optimal": "Excellent",
     "quality_sufficient": "Sufficient",
     "quality_low": "Low",
-    "consent_text": "I consent to my photo being sent to external AI services — PrunaAI (United States) to generate the try-on, and Vercel AI Gateway (United States; an OpenAI model hosted on Microsoft Azure) to estimate my measurements and to check that the garment in the result is the real one — and I accept the {termini} and the {privacy}. I confirm that I am at least 18 years old.",
+    "consent_text": "I consent to my photo being sent to external AI services — PrunaAI (United States) to generate the try-on, and Vercel AI Gateway (United States; an OpenAI model hosted on Microsoft Azure) to estimate my measurements and to check that the garment in the result is the real one — and I accept the {termini} and the {privacy}. I confirm that I am at least 18 years old and that I have the right to use this photo: the person in it is me, or has given me permission. If they are a minor, I declare that I am their parent or legal guardian and I take responsibility for how the photo is used.",
     "consent_terms_label": "Terms and Conditions",
     "consent_privacy_label": "Privacy Notice",
-    "consent_required": "Accept the terms and conditions and the privacy notice to upload your photo"
+    "consent_required": "Accept the terms and conditions and the privacy notice to upload your photo",
+    "loading": "Loading your photo…"
   },
   "form": {
     "title": "Your Measurements",
@@ -67,6 +68,8 @@
     "loading": "Processing...",
     "unavailable": "Try-on failed. Please try again in a moment.",
     "quota_exceeded": "This shop has used up its try-ons for this month. Please come back later.",
+    "content_not_allowed": "This item can't be tried on in the Cabina app: underwear, swimwear and see-through garments are excluded.",
+    "no_person": "We can't see a person in the photo. Upload a photo that shows you, from head to toe.",
     "consent_required": "Without your consent we can't generate the try-on from your photo. You can try the item on a Cabina model instead — no photo needed."
   },
   "tryon": {

@@ -1185,6 +1185,11 @@ export function showTryOnOverlay(
         from { opacity: 0; }
         to { opacity: 1; }
       }
+      /* La lente di WooCommerce (z-index 99) copriva la ✕ della prova.
+         Da body: ingrandita, la prova esce dalla galleria. */
+      body:has([data-cabina-tryon-inline]) .woocommerce-product-gallery__trigger {
+        visibility: hidden;
+      }
     `;
     document.head.appendChild(style);
   }

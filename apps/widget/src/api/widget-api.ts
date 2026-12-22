@@ -377,16 +377,19 @@ export async function aspettandoAlPiu<T>(
  * widget, CAP-1).
  */
 /**
- * Esito del try-on generativo. `reason` distingue i due casi che l'acquirente
+ * Esito del try-on generativo. `reason` distingue i tre casi che l'acquirente
  * vive in modo diverso:
  *  - `quota`     → il merchant ha esaurito i crediti del mese. Non è un guasto,
  *                  e riprovare non serve a nulla.
+ *  - `content`   → nell'app Cabina il capo o il risultato non è ammesso (intimo,
+ *                  costumi, trasparenze): riprovare non serve.
+ *  - `person`    → nella foto caricata non si vede una persona: serve un'altra foto.
  *  - `technical` → tutto il resto (rete, timeout, errore del motore, richiesta
  *                  duplicata in volo): riprovare ha senso.
  */
 export type TryonOutcome =
   | { ok: true; url: string; resultId: string }
-  | { ok: false; reason: 'quota' | 'technical' };
+  | { ok: false; reason: 'quota' | 'content' | 'person' | 'technical' };
 
 /**
  * Chi c'è nella foto, e cosa ha autorizzato. 2026-08-22 — la route lo legge per
@@ -468,7 +471,10 @@ export async function tryonGenerative(
       // La quota esaurita è l'unico esito che non è un guasto: il merchant ha
       // finito i crediti del mese e riprovare non cambierà nulla.
       const quota = body?.error?.code === 'GENERATIVE_QUOTA_EXCEEDED';
-      return { ok: false, reason: quota ? 'quota' : 'technical' };
+      // Dentro l'app Cabina: intimo, costumi e capi trasparenti non si provano (Google Play, 17/12/2026).
+      const contenuto = body?.error?.code === 'CONTENT_NOT_ALLOWED';
+      const persona = body?.error?.code === 'NO_PERSON_IN_PHOTO';
+      return { ok: false, reason: quota ? 'quota' : contenuto ? 'content' : persona ? 'person' : 'technical' };
     }
     return { ok: true, ...body.data };
   } catch {

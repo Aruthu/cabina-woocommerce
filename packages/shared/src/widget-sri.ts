@@ -217,7 +217,10 @@
 // categoria e giudice passa da Novita AI a Vercel AI Gateway (modello OpenAI,
 // host Azure con zero conservazione), perché Novita ritira il modello il 09/10.
 // Cambiano i dizionari (7 lingue) E `CURRENT_PHOTO_CONSENT_VERSION` nel codice.
-export const WIDGET_SRI ='sha384-BKDrRac+eOpD/ZM9QY0CmNymNe60Vr1kjEbrm8ClWsS7dPtkfursuZTuLgkfyPpp';
+// ⚠️ 2026-12-20 — rigenerato per il consenso **v6**: chi carica la foto dichiara di
+// poterla usare e, se ritrae un minore, di esserne genitore o tutore (caso helma.es).
+// Stessi destinatari e stessi scopi. Cambiano dizionari e codice.
+export const WIDGET_SRI ='sha384-CjkuGxktCsD255DTgpKznLOzmcUjF7l3gGvSyghXKED5ckcYJMAFpewH4G8dQ0jA';
 
 /**
  * URL pubblico del bundle widget. Fonte unica per snippet manuale, ScriptTag

@@ -57,6 +57,8 @@ export interface PhotoCaptureStrings {
    *  guasto, per chi guarda. Reso come testo **sotto il bottone**, non come
    *  `title`: un tooltip su un controllo `disabled` non compare mai. */
   consentRequired: string;
+  /** Mentre la foto si prepara (sul telefono qualche secondo, HEIC anche di più): senza, sembrava che il tocco non avesse fatto nulla (Arou, 17/12/2026). */
+  loading: string;
 }
 
 /** Il server accetta 4 M caratteri base64 (sotto i 4,5 MB di Vercel): ~3 MB di file. */
@@ -355,6 +357,10 @@ export function createPhotoCapture(
       }
       return;
     }
+
+    // La riga della qualità fa da avviso: la sovrascrive showQuality, la pulisce clearPhoto.
+    qualityIndicator.textContent = strings.loading;
+    qualityIndicator.style.color = '#16a34a'; // verde come «Ottima»: in grigio non si notava (Arou 17/12)
 
     let dataUrl: string;
     try {
