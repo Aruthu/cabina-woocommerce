@@ -218,7 +218,7 @@
 // host Azure con zero conservazione), perché Novita ritira il modello il 09/10.
 // Cambiano i dizionari (7 lingue) E `CURRENT_PHOTO_CONSENT_VERSION` nel codice.
 // ⚠️ 2026-12-20 — rigenerato per il consenso **v6**: chi carica la foto dichiara di
-// poterla usare e, se ritrae un minore, di esserne genitore o tutore (caso helma.es).
+// poterla usare e, se ritrae un minore, di esserne genitore o tutore.
 // Stessi destinatari e stessi scopi. Cambiano dizionari e codice.
 // ⚠️ 2026-12-23 — rigenerato per le gallerie a più foto: la prova si monta sul
 // riquadro fermo del carosello (o sulla foto in vista) e la pagina risale se la

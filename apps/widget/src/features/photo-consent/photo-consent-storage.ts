@@ -61,7 +61,7 @@ const STORAGE_PREFIX = 'cabina_photo_consent_';
  *
  * 6 (20/12/2026): chi carica la foto dichiara di poterla usare e, se ritrae un minore,
  * di esserne genitore o tutore e di rispondere dell'uso (Arou, dopo la foto di una
- * probabile minorenne su helma.es). Stessi destinatari e stessi scopi della 5: il controllo
+ * probabile minorenne). Stessi destinatari e stessi scopi della 5: il controllo
  * del corpo (`tryon-corpo.ts`) gira solo sulle preset e il testo non lo nomina. Per accenderlo
  * sulle foto caricate serve una versione nuova che lo dica.
  */
