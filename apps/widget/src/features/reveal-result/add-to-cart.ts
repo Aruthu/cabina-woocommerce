@@ -236,8 +236,12 @@ export function createAddToCartButton(
   testi: AddToCartLabels,
   callbacks: AddToCartCallbacks,
 ): HTMLButtonElement | null {
-  const pulsanteTema = trovaPulsanteAcquisto();
-  if (!pulsanteTema) return null;
+  const iniziale = trovaPulsanteAcquisto();
+  if (!iniziale) return null;
+  // Il tema può rifare il blocco d'acquisto a prova aperta (Wix, 23/12/2026):
+  // premere il pulsante staccato non compra niente, e la cabina si chiuderebbe
+  // come se avesse comprato.
+  const pulsanteTema = (): HTMLElement | null => (iniziale.isConnected ? iniziale : trovaPulsanteAcquisto());
 
   const bottone = document.createElement('button');
   // ⚠️ `type` esplicito: se un giorno questo finisse dentro un `<form>`, un
@@ -262,6 +266,18 @@ export function createAddToCartButton(
     bottone.textContent = stato === 'added' ? testi.added : testi.failed;
   };
 
+  /** Preme il pulsante del tema; se in questo momento non c'è, il nostro torna premibile. */
+  const premiTema = (): boolean => {
+    const tema = pulsanteTema();
+    if (tema) {
+      tema.click();
+      return true;
+    }
+    bottone.disabled = false;
+    bottone.textContent = testi.add;
+    return false;
+  };
+
   bottone.addEventListener('click', async () => {
     if (bottone.disabled) return;
     if (carrello) {
@@ -276,24 +292,22 @@ export function createAddToCartButton(
     // visibile o raggiungibile dal mouse.
     const url = cartJsUrl();
     if (!url) {
-      pulsanteTema.click();
-      callbacks.onAdded();
+      if (premiTema()) callbacks.onAdded();
       return;
     }
 
     bottone.textContent = testi.adding;
     // La variante che il tema sta per aggiungere: quella nel suo form, al momento del clic.
     const variante =
-      pulsanteTema.closest('form')?.querySelector<HTMLInputElement | HTMLSelectElement>('[name="id"]')?.value || null;
+      pulsanteTema()?.closest('form')?.querySelector<HTMLInputElement | HTMLSelectElement>('[name="id"]')?.value || null;
     // Senza variante o con il carrello illeggibile l'esito non si verifica: si
     // preme il tema e si chiude come prima, mai un esito indovinato (review #244).
     const prima = variante ? await contaCarrello(url, variante) : null;
     if (!variante || prima == null) {
-      pulsanteTema.click();
-      callbacks.onAdded();
+      if (premiTema()) callbacks.onAdded();
       return;
     }
-    pulsanteTema.click();
+    if (!premiTema()) return;
     esito(url, (await attendiAumento(url, variante, prima)) ? 'added' : 'failed');
   });
 

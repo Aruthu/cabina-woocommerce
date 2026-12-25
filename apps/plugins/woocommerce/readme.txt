@@ -5,7 +5,7 @@ Requires at least: 6.5
 Requires Plugins: woocommerce
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.13
+Stable tag: 1.3.14
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -123,6 +123,13 @@ Yes. The plugin uses standard WooCommerce hooks. If your theme does not support 
 4. The Cabina Dashboard, where you customize the widget
 
 == Changelog ==
+
+= 1.3.14 =
+
+* Fixed: on products with several photos, the try-on now appears on the photo the shopper is looking at, and stays in view when they switch photo
+* Fixed: on small screens the page scrolls back up to the try-on, which could stay hidden above the visible area
+* Fixed: when the theme redraws the gallery or the purchase box, the try-on, "Add to cart" and the recommended size stay in place and keep working
+* Fixed: after confirming the recommended size, the "selected" label no longer stays on if the shopper then picks another size on the page
 
 = 1.3.13 =
 

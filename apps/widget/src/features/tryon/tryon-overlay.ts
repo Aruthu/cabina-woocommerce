@@ -12,7 +12,7 @@ import { PRODUCT_IMAGE_SELECTORS } from '@cabina/shared';
 import { createRotationHandler, type RotationHandler } from './rotation-handler';
 import { createZoomHandler, type ZoomHandler, type ZoomTransform } from './zoom-handler';
 import { type SizeRecommendation } from '../size/size-recommendation';
-import { BLOCCO_OPZIONI_WIX, trovaTaglia } from '../size/preselect-size';
+import { BLOCCO_OPZIONI_WIX, trovaTaglia, type ControlloTaglia } from '../size/preselect-size';
 import { getLocaleString, getLocaleStringDefault, getLocaleStringOr } from '../../i18n/i18n';
 import { createRevealSlider } from '../reveal-result/reveal-slider';
 import { createSelectStyle } from '../reveal-result/select-style';
@@ -42,14 +42,17 @@ let currentAngleIndex = 0;
  * istanza, ma è una guardia altrove: qui non ci si appoggia.)
  */
 let sizeBadgeElement: HTMLElement | null = null;
+/** L'opzione della pagina che il badge in vista offre di scegliere. */
+let controlloInVista: ControlloTaglia | null = null;
 // Dopo «Sfoglia altri capi» in vista c'è un altro capo: la taglia della pagina non si mostra più,
 // nemmeno se la raccomandazione arriva dopo lo scambio (rilievo Kilo #520).
 let altroCapoInVista = false;
-/** La taglia del badge in vista: «Aggiungi al carrello» la sceglie se la pagina non ne ha una. */
-let tagliaConsigliata: string | null = null;
+/** Il consiglio del badge in vista: «Aggiungi al carrello» sceglie quella taglia se la pagina non ne ha una. */
+let consiglioInVista: SizeRecommendation | null = null;
 /** La barra delle azioni: inline vive nello slot del tema, fuori dall'overlay (24/09). */
 let bottomBarElement: HTMLElement | null = null;
 let barraObserver: ResizeObserver | null = null;
+let timerStage: ReturnType<typeof setInterval> | null = null;
 /** Spazio fra il riquadro e la barra a tutto schermo: è il `gap` dell'overlay
  *  ED è quello che l'osservatore sottrae al riquadro — un numero solo. */
 const SPAZIO_BARRA = 10;
@@ -88,8 +91,31 @@ const SIZE_HOST_ATTR = 'data-cabina-size';
 const AUTO_ATTR = 'data-cabina-auto';
 
 /**
+ * Le slide di `el`, se è la striscia di un carosello: figli larghi circa quanto la
+ * foto, almeno uno accanto a lei. Si guardano i figli e non le loro foto, che su Wix
+ * si caricano solo quando si arriva alla slide. `.zoomImg` è la copia ingrandita
+ * che WooCommerce mette nella stessa slide.
+ */
+function slideDellaStriscia(el: HTMLElement, foto: HTMLElement): HTMLElement[] {
+  const w = foto.offsetWidth;
+  if (!w || !foto.offsetHeight) return [];
+  const qui = foto.getBoundingClientRect();
+  const slide = [...el.children].filter(
+    (f): f is HTMLElement =>
+      f instanceof HTMLElement && f.offsetWidth >= w * 0.7 && !f.classList.contains('zoomImg'),
+  );
+  const accanto = slide.some((f) => {
+    const r = f.getBoundingClientRect();
+    return Math.abs(r.left - qui.left) >= w / 2 || Math.abs(r.top - qui.top) >= foto.offsetHeight / 2;
+  });
+  return accanto ? slide : [];
+}
+
+/**
  * Il riquadro visivo della foto: si sale finché i genitori sono grandi quanto
  * lei (Wix e molti temi avvolgono l'img in più livelli della stessa misura).
+ * Ci si ferma prima della striscia di un carosello, che può essere larga quanto
+ * una foto sola ma non è la sua cornice.
  */
 function riquadroDellaFoto(img: HTMLElement): HTMLElement {
   const w = img.offsetWidth;
@@ -98,10 +124,64 @@ function riquadroDellaFoto(img: HTMLElement): HTMLElement {
   let ultimo: HTMLElement = img.parentElement ?? img;
   for (let i = 0; i < 6 && el && el !== document.body; i++) {
     if (el.offsetWidth > w + 4 || el.offsetHeight > h + 4) break;
+    if (slideDellaStriscia(el, img).length) break;
     ultimo = el;
     el = el.parentElement;
   }
   return ultimo;
+}
+
+/**
+ * Dove montare la prova se la foto sta in un carosello (23/12/2026, WooCommerce):
+ * la prima foto può essere quella nascosta, e la prova usciva fuori schermo.
+ *
+ * Il carosello è l'antenato che ritaglia la striscia, grande circa quanto una
+ * foto: griglie e foto affiancate sono più grandi e restano fuori.
+ * Se sposta le slide da fermo, si monta su di lui e la prova non scorre via con le
+ * miniature. Se è lui a scorrere porterebbe con sé anche la prova: si sceglie la
+ * slide che si vede. `null` se la sua foto non è ancora caricata e il tema non le
+ * riserva lo spazio: in un riquadro senza altezza la prova non si vedrebbe.
+ */
+function riquadroNelCarosello(riquadro: HTMLElement): HTMLElement | null {
+  const { offsetWidth: w, offsetHeight: h } = riquadro;
+  let slide: HTMLElement[] = [];
+  let el = riquadro.parentElement;
+  for (let i = 0; i < 8 && el && el !== document.body; i++, el = el.parentElement) {
+    if (!slide.length) slide = slideDellaStriscia(el, riquadro);
+    const { overflowX } = getComputedStyle(el);
+    if (!slide.length || !overflowX || overflowX === 'visible') continue;
+    // shortcut: un carosello con margini oltre queste soglie passa per griglia e la
+    // prova resta sulla prima foto; da rivedere se un tema vero le supera.
+    if (el.offsetWidth > w * 1.35 || el.offsetHeight > h * 1.5) return riquadro;
+    if (overflowX !== 'auto' && overflowX !== 'scroll' && !el.scrollLeft) return el;
+    const centro = (e: HTMLElement): number => {
+      const r = e.getBoundingClientRect();
+      return r.left + r.width / 2;
+    };
+    const mezzo = centro(el);
+    const distanza = (e: HTMLElement): number => Math.abs(centro(e) - mezzo);
+    const inVista = slide.reduce((a, b) => (distanza(b) < distanza(a) ? b : a));
+    const foto = [...inVista.querySelectorAll<HTMLElement>('img:not(.zoomImg)')].find(
+      (img) => img.offsetWidth >= w * 0.7 && img.offsetHeight > 0,
+    );
+    const host = foto ? riquadroDellaFoto(foto) : inVista;
+    // Un quarto, non zero: al posto della foto può esserci la riga del testo alternativo.
+    return host.offsetHeight < h / 4 ? null : host;
+  }
+  return riquadro;
+}
+
+/**
+ * Porta la prova sullo schermo se se ne vede meno di metà: su un telefono il
+ * pulsante sta sotto la foto, e a prova finita l'acquirente non la vedeva.
+ */
+function portaInVista(el: HTMLElement): void {
+  const r = el.getBoundingClientRect();
+  const visibile = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+  if (!r.height || visibile >= Math.min(r.height, window.innerHeight) / 2) return;
+  const fermo = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // `center`, non `start`: in cima la coprirebbe un'intestazione fissa del tema.
+  el.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: fermo ? 'auto' : 'smooth' });
 }
 
 /**
@@ -121,7 +201,8 @@ function creaStageSullaFoto(): HTMLElement | null {
       continue;
     }
     if (!img || !img.offsetWidth || !img.offsetHeight) continue;
-    const host = riquadroDellaFoto(img);
+    const host = riquadroNelCarosello(riquadroDellaFoto(img));
+    if (!host) return null; // a tutto schermo
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     const stage = document.createElement('div');
     stage.setAttribute(STAGE_ATTR, '');
@@ -145,6 +226,12 @@ function creaSizeHostSottoIlPulsante(): HTMLElement | null {
   host.setAttribute(AUTO_ATTR, '');
   bottone.insertAdjacentElement('afterend', host);
   return host;
+}
+
+/** «Try it on» è accanto al blocco d'acquisto, non assente né in coda al body. */
+function pulsanteAlPosto(): boolean {
+  const padre = document.querySelector('[data-cabina-widget-btn]')?.parentElement;
+  return !!padre && padre !== document.body;
 }
 
 function findStage(): HTMLElement | null {
@@ -322,6 +409,7 @@ function buildSizeBadge(recommendation: SizeRecommendation, inline = false): HTM
  */
 function buildSizeChoice(size: string): HTMLButtonElement | null {
   const controllo = trovaTaglia(size);
+  controlloInVista = controllo;
   if (!controllo) return null;
 
   const bottone = document.createElement('button');
@@ -355,7 +443,10 @@ function buildSizeChoice(size: string): HTMLButtonElement | null {
   } else {
     bottone.textContent = getLocaleStringDefault('size.choose', 'Choose {{size}}', { size });
     bottone.addEventListener('click', () => {
-      controllo.applica();
+      // Ricercato al tocco: il tema può aver rifatto le opzioni nel frattempo.
+      const attuale = trovaTaglia(size);
+      if (!attuale) return;
+      attuale.applica();
       confermata();
     });
   }
@@ -400,7 +491,7 @@ function mountSizeBadge(
   // sotto il riquadro, in flusso come inline; il ResizeObserver gli cede lo spazio.
   const sottoFoto = !inline && !!window.matchMedia?.(TELEFONO).matches;
 
-  tagliaConsigliata = recommendation.size;
+  consiglioInVista = recommendation;
   const badge = buildSizeBadge(recommendation, themeHost != null || sottoFoto);
   if (sottoFoto) {
     // `order`: alla creazione il riquadro e la barra entrano nell'overlay dopo il badge.
@@ -424,7 +515,8 @@ function mountSizeBadge(
 function removeSizeBadge(): void {
   sizeBadgeElement?.remove();
   sizeBadgeElement = null;
-  tagliaConsigliata = null;
+  controlloInVista = null;
+  consiglioInVista = null;
 }
 
 /**
@@ -466,7 +558,7 @@ export function showTryOnOverlay(
 
   // Dove va la prova: dentro il riquadro che il tema offre, se c'è, altrimenti
   // sopra la pagina come sempre.
-  const stage = findStage();
+  let stage = findStage();
   const inline = stage != null;
 
   // `position:absolute; inset:0` si misura sull'antenato posizionato più
@@ -589,6 +681,8 @@ export function showTryOnOverlay(
   // callback esterno `Promise<void>` non poteva mai restituire il nuovo URL al
   // chiamante (code review 12.4, bug architetturale bloccante).
   let bottomBar: HTMLElement | null = null;
+  /** Da ritentare quando il pulsante torna: `true` se il carrello è comparso. */
+  let ritentaCarrello: (() => boolean) | null = null;
   // ⚠️ 2026-09-18 — fino a oggi la condizione chiedeva anche un catalogo Mix &
   // Match non vuoto, perché la barra conteneva solo lo «scambia capo» (14/07).
   // Il 04/09 ci è entrato «Aggiungi al carrello» (#186), e con Salva/Condividi/
@@ -717,7 +811,7 @@ export function showTryOnOverlay(
      * 📌 Può essere `null` — se la pagina non ha un pulsante d'acquisto da
      * premere non mostriamo niente, invece di un pulsante che non compra.
      */
-    addToCart = createAddToCartButton(
+    const creaCarrello = (): HTMLButtonElement | null => createAddToCartButton(
       {
         add: getLocaleString('reveal_result.add_to_cart'),
         adding: getLocaleStringDefault('reveal_result.adding_to_cart', 'Adding…'),
@@ -733,13 +827,19 @@ export function showTryOnOverlay(
         // l'acquirente (rilievo Kilo #522).
         primaDelClic: () => {
           if (!document.querySelector(BLOCCO_OPZIONI_WIX)) return;
-          const controllo = tagliaConsigliata ? trovaTaglia(tagliaConsigliata) : null;
+          const controllo = consiglioInVista ? trovaTaglia(consiglioInVista.size) : null;
           if (controllo?.nessunaScelta()) controllo.applica();
         },
       },
     );
-    if (addToCart) bottomBar.appendChild(addToCart);
     bottomBar.appendChild(vediCapo);
+    const montaCarrello = (): boolean => {
+      addToCart = creaCarrello();
+      if (addToCart) vediCapo.before(addToCart);
+      return addToCart != null;
+    };
+    // Nata mentre Wix rifà il blocco d'acquisto: il carrello si ritenta dopo.
+    if (!montaCarrello() && !pulsanteAlPosto()) ritentaCarrello = montaCarrello;
 
     resultActions = createResultActions(
       renderResults[0]!,
@@ -1142,10 +1242,12 @@ export function showTryOnOverlay(
   // `mountSizeBadge` le mette il badge DAVANTI; a tutto schermo sotto il
   // riquadro. Lo slot è fuori dall'overlay: `removeTryOnOverlay` la toglie a parte.
   if (bottomBar) {
+    // Inline mai nell'overlay, che è una riga: la barra stringerebbe la foto a
+    // 50 px. Se Wix ha appena tolto il pulsante, la monta il timer qui sotto.
     const slot = inline
       ? (document.querySelector<HTMLElement>(`[${SIZE_HOST_ATTR}]`) ?? creaSizeHostSottoIlPulsante())
-      : null;
-    (slot ?? overlay).appendChild(bottomBar);
+      : overlay;
+    slot?.appendChild(bottomBar);
     bottomBarElement = bottomBar;
   }
   if (!inline && typeof ResizeObserver !== 'undefined') {
@@ -1195,6 +1297,70 @@ export function showTryOnOverlay(
   }
 
   overlayElement = overlay;
+  if (stage) {
+    portaInVista(stage);
+    // 23/12/2026 — Wix ridisegna galleria e blocco d'acquisto mentre finisce di
+    // caricare, e la prova spariva con loro: la si rimonta. Solo sulla stessa
+    // pagina, o finirebbe sulla foto di un altro prodotto. A intervalli e non
+    // con un MutationObserver: la foto nuova prende misura senza mutazioni.
+    const pagina = window.location.pathname;
+    // Del contenitore: Dawn nasconde i `div` vuoti, e lo stage appena creato misura 0.
+    const largo = (s: HTMLElement): number => s.parentElement?.offsetWidth ?? 0;
+    let larghezza = largo(stage);
+    let finestra = window.innerWidth;
+    timerStage = setInterval(() => {
+      if (stage?.isConnected) {
+        const ora = largo(stage);
+        if (ora) [larghezza, finestra] = [ora, window.innerWidth];
+      } else {
+        // Altra pagina senza ricaricare: si chiude, o il pulsante resterebbe morto.
+        if (window.location.pathname !== pagina) return onClose();
+        const nuovo = findStage();
+        // Molto più stretta di prima: è la foto di un prodotto correlato, con la
+        // galleria non ancora tornata. Si riprova al giro dopo. Se intanto lo schermo
+        // si è ristretto (telefono girato), la misura di prima scende con lui.
+        const attesa = larghezza * Math.min(1, window.innerWidth / finestra);
+        if (nuovo?.hasAttribute(AUTO_ATTR) && largo(nuovo) < attesa * 0.7) {
+          nuovo.remove();
+        } else if (nuovo) {
+          const vecchio = stage;
+          stage = nuovo;
+          if (getComputedStyle(stage).position === 'static') stage.style.position = 'relative';
+          if (!ingrandita) stage.appendChild(overlay);
+          // Se il tema rimettesse la galleria di prima, coprirebbe la foto.
+          if (vecchio?.hasAttribute(AUTO_ATTR)) vecchio.remove();
+        }
+      }
+      if (!overlay.isConnected) return;
+
+      const bottone = document.querySelector<HTMLElement>('[data-cabina-widget-btn]');
+      let slot = document.querySelector<HTMLElement>(`[${SIZE_HOST_ATTR}]`);
+      // Lo slot nostro segue il pulsante, che durante il ridisegno passa dal body.
+      if (slot?.hasAttribute(AUTO_ATTR) && bottone && slot.parentElement !== bottone.parentElement) bottone.after(slot);
+      if (bottomBarElement && !bottomBarElement.isConnected) {
+        slot ??= creaSizeHostSottoIlPulsante();
+        slot?.append(bottomBarElement);
+      }
+      // Mai con un altro capo in vista, né a pulsante fuori posto: si aggancerebbe
+      // il carrello di un prodotto correlato.
+      if (ritentaCarrello && !altroCapoInVista && pulsanteAlPosto() && ritentaCarrello()) ritentaCarrello = null;
+      // Il badge si rifà, non si riappende: legge la taglia scelta nelle opzioni
+      // nuove. Se offriva «Scegli», si aspetta che le opzioni siano tornate; se
+      // non lo offriva perché mancavano, si rifà quando ci sono.
+      // Nato senza pulsante, sta sopra la foto: anche allora va nello slot.
+      const fuoriPosto = sizeBadgeElement && (!sizeBadgeElement.isConnected || overlay.contains(sizeBadgeElement));
+      if (sizeBadgeElement && consiglioInVista && (slot || bottone)) {
+        const scegli = sizeBadgeElement.querySelector<HTMLButtonElement>('[data-cabina-size-choose]');
+        // Cercarla scorre tutte le opzioni della pagina: solo se quella nota non c'è più.
+        if (fuoriPosto || !scegli || !controlloInVista?.presente()) controlloInVista = trovaTaglia(consiglioInVista.size);
+        // «M selected» non resta se l'acquirente poi sceglie L sulla pagina, e viceversa.
+        const daRifare = controlloInVista
+          ? fuoriPosto || !scegli || scegli.disabled !== controlloInVista.scelta()
+          : fuoriPosto && !scegli;
+        if (daRifare) updateSizeBadge(consiglioInVista);
+      }
+    }, 250);
+  }
   return overlay;
 }
 
@@ -1220,6 +1386,8 @@ export function updateSizeBadge(recommendation: SizeRecommendation | null): void
  * Rimuove l'overlay try-on dal DOM e tutti i listener associati.
  */
 export function removeTryOnOverlay(): void {
+  if (timerStage) clearInterval(timerStage);
+  timerStage = null;
   if (overlayElement) {
     // Rimuovi il listener Escape
     const handler = (overlayElement as unknown as Record<string, unknown>).__escHandler as

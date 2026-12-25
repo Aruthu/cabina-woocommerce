@@ -220,7 +220,16 @@
 // ⚠️ 2026-12-20 — rigenerato per il consenso **v6**: chi carica la foto dichiara di
 // poterla usare e, se ritrae un minore, di esserne genitore o tutore (caso helma.es).
 // Stessi destinatari e stessi scopi. Cambiano dizionari e codice.
-export const WIDGET_SRI ='sha384-CjkuGxktCsD255DTgpKznLOzmcUjF7l3gGvSyghXKED5ckcYJMAFpewH4G8dQ0jA';
+// ⚠️ 2026-12-23 — rigenerato per le gallerie a più foto: la prova si monta sul
+// riquadro fermo del carosello (o sulla foto in vista) e la pagina risale se la
+// prova è fuori schermo. Cambia solo il codice.
+// ⚠️ 2026-12-23, 2 — rigenerato per Wix che ridisegna la pagina mentre carica: il
+// click sul pulsante non si perde e la prova si rimonta. Cambia solo il codice.
+// ⚠️ 2026-12-23, 3 — rigenerato: la prova nata mentre Wix ha tolto il pulsante non
+// esce più schiacciata dalla barra delle azioni. Cambia solo il codice.
+// ⚠️ 2026-12-25 — rigenerato: il badge segue la taglia scelta sulla pagina e la prova
+// torna anche se lo schermo si restringe durante il ridisegno. Cambia solo il codice.
+export const WIDGET_SRI ='sha384-sJ9ir+BqM1irDmd9SXy3B8ZLJLSZO5N4NROFlXwXMdmjb8HOntBSdZsSsJmo1Qil';
 
 /**
  * URL pubblico del bundle widget. Fonte unica per snippet manuale, ScriptTag

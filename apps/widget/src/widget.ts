@@ -110,6 +110,7 @@ export function __resetWidgetForTesting(): void {
   osservatoreBottone?.disconnect();
   osservatoreBottone = null;
   bottoneIniettato = null;
+  pressione = null;
   if (timerReinserimento) clearTimeout(timerReinserimento);
   timerReinserimento = null;
   garmentAnalysis = null;
@@ -219,9 +220,8 @@ function sanitizeLogoUrl(value: string | null | undefined): string | null {
 // ── Tooltip per browser non supportato ────────────────────────────────────
 
 function showUnsupportedTooltip(button: HTMLElement): void {
-  // Rimuovi tooltip esistente
-  const existing = document.querySelector('[data-cabina-tooltip]');
-  if (existing) existing.remove();
+  // Già in vista: un clic passa di qui due volte (`alClick` e il pulsante).
+  if (document.querySelector('[data-cabina-tooltip]')) return;
 
   const tooltip = document.createElement('div');
   tooltip.setAttribute('data-cabina-tooltip', '');
@@ -1329,6 +1329,11 @@ function sorvegliaBottone(config: WidgetPublicConfig): void {
     return; // nessun body osservabile (documento non standard): si resta senza sorveglianza
   }
   osservatoreBottone = osservatore;
+  // Stesse funzioni a ogni chiamata: il browser non le registra due volte.
+  window.addEventListener('click', alClick, true);
+  window.addEventListener('pointerdown', allaPressione, true);
+  window.addEventListener('pointerup', alRilascio, true);
+  window.addEventListener('pointercancel', pressioneAnnullata, true);
 }
 
 /**
@@ -1376,6 +1381,67 @@ function stileNelBlocco(button: HTMLElement): void {
   button.style.boxSizing = 'border-box';
 }
 
+/** Il click sul pulsante: ripetuto non fa danni, apre solo da `idle`. */
+function apriCabina(button: HTMLElement): void {
+  // Browser detection
+  if (!isBrowserSupported()) {
+    showUnsupportedTooltip(button);
+    return;
+  }
+
+  // Avvia la state machine
+  if (widgetContext.state === 'idle') {
+    // Story 5.2 (rivisto 2026-07-15): conteggio sessione al PRIMO OPEN —
+    // async, MAI bloccante sull'apertura. Se questa apertura fa scattare il
+    // limite piano, la sessione corrente procede comunque (grace): il gate
+    // per le visite successive è config.widgetDisabled al prossimo load.
+    if (!sessionStarted && currentApiKey) {
+      sessionStarted = true;
+      notifySessionStart(currentApiKey, widgetContext.baseUrl ?? '').then((r) => {
+        currentSessionId = r.sessionId ?? null;
+      }).catch(() => {});
+    }
+    avviaAnalisiCapo();
+    rispostaPerChi = undefined;
+    widgetContext = widgetReducer(widgetContext, { type: 'OPEN' });
+    renderState(button);
+  }
+}
+
+/**
+ * 23/12/2026 — mentre Wix finisce di caricare, un click sul pulsante andava
+ * perso in due modi (misurati sul sito di prova):
+ * - il React di Wix lo ferma in cattura sul suo contenitore, prima del pulsante
+ *   → qui lo si prende sulla `window`, che viene prima;
+ * - il pulsante viene sostituito o spostato fra pressione e rilascio, e il
+ *   browser non genera nessun click → si apre al rilascio.
+ */
+let pressione: { bottone: HTMLElement; genitore: HTMLElement | null } | null = null;
+
+function pulsanteSotto(e: Event): HTMLElement | null {
+  return bottoneIniettato && e.target instanceof Node && bottoneIniettato.contains(e.target) ? bottoneIniettato : null;
+}
+function alClick(e: Event): void {
+  const bottone = pulsanteSotto(e);
+  if (bottone) apriCabina(bottone);
+}
+function allaPressione(e: PointerEvent): void {
+  const bottone = e.button === 0 ? pulsanteSotto(e) : null;
+  pressione = bottone && { bottone, genitore: bottone.parentElement };
+}
+function alRilascio(): void {
+  const p = pressione;
+  pressione = null;
+  if (!p || (p.bottone.isConnected && p.bottone.parentElement === p.genitore)) return;
+  // Dopo l'eventuale click dello stesso tocco: aprendo subito cadrebbe sullo
+  // sfondo della finestra appena aperta, e la chiuderebbe.
+  setTimeout(() => apriCabina(bottoneIniettato ?? p.bottone), 50);
+}
+/** Lo scorrimento col dito non è un click. */
+function pressioneAnnullata(): void {
+  pressione = null;
+}
+
 function injectButton(config: WidgetPublicConfig): void {
   if (document.querySelector('[data-cabina-widget-btn]')) return;
 
@@ -1419,31 +1485,7 @@ function injectButton(config: WidgetPublicConfig): void {
     'font-family:inherit',
   ].join(';');
 
-  button.addEventListener('click', () => {
-    // Browser detection
-    if (!isBrowserSupported()) {
-      showUnsupportedTooltip(button);
-      return;
-    }
-
-    // Avvia la state machine
-    if (widgetContext.state === 'idle') {
-      // Story 5.2 (rivisto 2026-07-15): conteggio sessione al PRIMO OPEN —
-      // async, MAI bloccante sull'apertura. Se questa apertura fa scattare il
-      // limite piano, la sessione corrente procede comunque (grace): il gate
-      // per le visite successive è config.widgetDisabled al prossimo load.
-      if (!sessionStarted && currentApiKey) {
-        sessionStarted = true;
-        notifySessionStart(currentApiKey, widgetContext.baseUrl ?? '').then((r) => {
-          currentSessionId = r.sessionId ?? null;
-        }).catch(() => {});
-      }
-      avviaAnalisiCapo();
-      rispostaPerChi = undefined;
-      widgetContext = widgetReducer(widgetContext, { type: 'OPEN' });
-      renderState(button);
-    }
-  });
+  button.addEventListener('click', () => apriCabina(button));
 
   // Subito dopo il blocco d'acquisto quando l'abbiamo trovato; in coda al
   // contenitore negli altri casi (target esplicito o fallback su body).

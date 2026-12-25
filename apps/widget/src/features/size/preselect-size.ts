@@ -75,6 +75,8 @@ export interface ControlloTaglia {
   scelta: () => boolean;
   /** Seleziona la taglia notificando il tema, come farebbe l'acquirente. */
   applica: () => void;
+  /** L'opzione è ancora in pagina: il tema può averle rifatte. */
+  presente: () => boolean;
 }
 
 /**
@@ -109,6 +111,7 @@ export function trovaTaglia(size: string): ControlloTaglia | null {
       applica: () => {
         if (!radio.checked) radio.click();
       },
+      presente: () => radio.isConnected,
     };
   }
 
@@ -131,6 +134,7 @@ export function trovaTaglia(size: string): ControlloTaglia | null {
         select.value = option.value;
         select.dispatchEvent(new Event('change', { bubbles: true }));
       },
+      presente: () => option.isConnected,
     };
   }
 

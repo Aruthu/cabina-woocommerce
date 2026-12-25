@@ -4893,8 +4893,9 @@
     return false;
   }
   function createAddToCartButton(testi, callbacks) {
-    const pulsanteTema = trovaPulsanteAcquisto();
-    if (!pulsanteTema) return null;
+    const iniziale = trovaPulsanteAcquisto();
+    if (!iniziale) return null;
+    const pulsanteTema = () => iniziale.isConnected ? iniziale : trovaPulsanteAcquisto();
     const bottone = document.createElement("button");
     bottone.type = "button";
     bottone.setAttribute("data-cabina-action-cart", "");
@@ -4908,6 +4909,16 @@
       bottone.setAttribute("data-cabina-cart-state", stato);
       bottone.textContent = stato === "added" ? testi.added : testi.failed;
     };
+    const premiTema = () => {
+      const tema = pulsanteTema();
+      if (tema) {
+        tema.click();
+        return true;
+      }
+      bottone.disabled = false;
+      bottone.textContent = testi.add;
+      return false;
+    };
     bottone.addEventListener("click", async () => {
       if (bottone.disabled) return;
       if (carrello) {
@@ -4918,19 +4929,17 @@
       callbacks.primaDelClic?.();
       const url = cartJsUrl();
       if (!url) {
-        pulsanteTema.click();
-        callbacks.onAdded();
+        if (premiTema()) callbacks.onAdded();
         return;
       }
       bottone.textContent = testi.adding;
-      const variante = pulsanteTema.closest("form")?.querySelector('[name="id"]')?.value || null;
+      const variante = pulsanteTema()?.closest("form")?.querySelector('[name="id"]')?.value || null;
       const prima = variante ? await contaCarrello(url, variante) : null;
       if (!variante || prima == null) {
-        pulsanteTema.click();
-        callbacks.onAdded();
+        if (premiTema()) callbacks.onAdded();
         return;
       }
-      pulsanteTema.click();
+      if (!premiTema()) return;
       esito(url, await attendiAumento(url, variante, prima) ? "added" : "failed");
     });
     return bottone;
@@ -7077,7 +7086,8 @@
         scelta: () => radio.checked,
         applica: () => {
           if (!radio.checked) radio.click();
-        }
+        },
+        presente: () => radio.isConnected
       };
     }
     const selects = Array.from(document.querySelectorAll("select")).filter(
@@ -7096,7 +7106,8 @@
           if (select.value === option.value) return;
           select.value = option.value;
           select.dispatchEvent(new Event("change", { bubbles: true }));
-        }
+        },
+        presente: () => option.isConnected
       };
     }
     return null;
@@ -7676,10 +7687,12 @@
   let zoomHandler = null;
   let imageElements = [];
   let sizeBadgeElement = null;
+  let controlloInVista = null;
   let altroCapoInVista = false;
-  let tagliaConsigliata = null;
+  let consiglioInVista = null;
   let bottomBarElement = null;
   let barraObserver = null;
+  let timerStage = null;
   const SPAZIO_BARRA = 10;
   const TELEFONO = "(max-width: 640px)";
   let showSizeScore = false;
@@ -7689,6 +7702,19 @@
   const STAGE_ATTR = "data-cabina-stage";
   const SIZE_HOST_ATTR = "data-cabina-size";
   const AUTO_ATTR = "data-cabina-auto";
+  function slideDellaStriscia(el, foto) {
+    const w = foto.offsetWidth;
+    if (!w || !foto.offsetHeight) return [];
+    const qui = foto.getBoundingClientRect();
+    const slide = [...el.children].filter(
+      (f) => f instanceof HTMLElement && f.offsetWidth >= w * 0.7 && !f.classList.contains("zoomImg")
+    );
+    const accanto = slide.some((f) => {
+      const r = f.getBoundingClientRect();
+      return Math.abs(r.left - qui.left) >= w / 2 || Math.abs(r.top - qui.top) >= foto.offsetHeight / 2;
+    });
+    return accanto ? slide : [];
+  }
   function riquadroDellaFoto(img) {
     const w = img.offsetWidth;
     const h = img.offsetHeight;
@@ -7696,10 +7722,43 @@
     let ultimo = img.parentElement ?? img;
     for (let i = 0; i < 6 && el && el !== document.body; i++) {
       if (el.offsetWidth > w + 4 || el.offsetHeight > h + 4) break;
+      if (slideDellaStriscia(el, img).length) break;
       ultimo = el;
       el = el.parentElement;
     }
     return ultimo;
+  }
+  function riquadroNelCarosello(riquadro) {
+    const { offsetWidth: w, offsetHeight: h } = riquadro;
+    let slide = [];
+    let el = riquadro.parentElement;
+    for (let i = 0; i < 8 && el && el !== document.body; i++, el = el.parentElement) {
+      if (!slide.length) slide = slideDellaStriscia(el, riquadro);
+      const { overflowX } = getComputedStyle(el);
+      if (!slide.length || !overflowX || overflowX === "visible") continue;
+      if (el.offsetWidth > w * 1.35 || el.offsetHeight > h * 1.5) return riquadro;
+      if (overflowX !== "auto" && overflowX !== "scroll" && !el.scrollLeft) return el;
+      const centro = (e) => {
+        const r = e.getBoundingClientRect();
+        return r.left + r.width / 2;
+      };
+      const mezzo = centro(el);
+      const distanza = (e) => Math.abs(centro(e) - mezzo);
+      const inVista = slide.reduce((a, b) => distanza(b) < distanza(a) ? b : a);
+      const foto = [...inVista.querySelectorAll("img:not(.zoomImg)")].find(
+        (img) => img.offsetWidth >= w * 0.7 && img.offsetHeight > 0
+      );
+      const host = foto ? riquadroDellaFoto(foto) : inVista;
+      return host.offsetHeight < h / 4 ? null : host;
+    }
+    return riquadro;
+  }
+  function portaInVista(el) {
+    const r = el.getBoundingClientRect();
+    const visibile = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+    if (!r.height || visibile >= Math.min(r.height, window.innerHeight) / 2) return;
+    const fermo = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView?.({ block: "center", inline: "nearest", behavior: fermo ? "auto" : "smooth" });
   }
   function creaStageSullaFoto() {
     for (const selettore of PRODUCT_IMAGE_SELECTORS) {
@@ -7710,7 +7769,8 @@
         continue;
       }
       if (!img || !img.offsetWidth || !img.offsetHeight) continue;
-      const host = riquadroDellaFoto(img);
+      const host = riquadroNelCarosello(riquadroDellaFoto(img));
+      if (!host) return null;
       if (getComputedStyle(host).position === "static") host.style.position = "relative";
       const stage = document.createElement("div");
       stage.setAttribute(STAGE_ATTR, "");
@@ -7729,6 +7789,10 @@
     host.setAttribute(AUTO_ATTR, "");
     bottone.insertAdjacentElement("afterend", host);
     return host;
+  }
+  function pulsanteAlPosto() {
+    const padre = document.querySelector("[data-cabina-widget-btn]")?.parentElement;
+    return !!padre && padre !== document.body;
   }
   function findStage() {
     return document.querySelector(`[${STAGE_ATTR}]`) ?? creaStageSullaFoto();
@@ -7825,6 +7889,7 @@
   }
   function buildSizeChoice(size) {
     const controllo = trovaTaglia(size);
+    controlloInVista = controllo;
     if (!controllo) return null;
     const bottone = document.createElement("button");
     bottone.type = "button";
@@ -7854,7 +7919,9 @@
     } else {
       bottone.textContent = getLocaleStringDefault("size.choose", "Choose {{size}}", { size });
       bottone.addEventListener("click", () => {
-        controllo.applica();
+        const attuale = trovaTaglia(size);
+        if (!attuale) return;
+        attuale.applica();
         confermata();
       });
     }
@@ -7865,7 +7932,7 @@
     const themeHost = inline ? document.querySelector(`[${SIZE_HOST_ATTR}]`) ?? creaSizeHostSottoIlPulsante() : null;
     const imageContainer = imageContainerRef ?? overlay.querySelector("[data-cabina-tryon-image-container]");
     const sottoFoto = !inline && !!window.matchMedia?.(TELEFONO).matches;
-    tagliaConsigliata = recommendation.size;
+    consiglioInVista = recommendation;
     const badge = buildSizeBadge(recommendation, themeHost != null || sottoFoto);
     if (sottoFoto) {
       badge.style.flex = "none";
@@ -7884,13 +7951,14 @@
   function removeSizeBadge() {
     sizeBadgeElement?.remove();
     sizeBadgeElement = null;
-    tagliaConsigliata = null;
+    controlloInVista = null;
+    consiglioInVista = null;
   }
   const RAPPORTO_MIN_INGRANDITA = 3 / 4;
   function showTryOnOverlay(renderResults, onClose, onAngleChange, sizeRecommendation, photoData, catalog, resultId, apiContext, onBack, outfit) {
     removeTryOnOverlay();
     altroCapoInVista = false;
-    const stage = findStage();
+    let stage = findStage();
     const inline = stage != null;
     if (stage && getComputedStyle(stage).position === "static") {
       stage.style.position = "relative";
@@ -7966,6 +8034,7 @@
     const hasFront = renderResults[0] != null && photoData != null;
     const isFrontAngle = initialIndex === 0;
     let bottomBar = null;
+    let ritentaCarrello = null;
     if (hasFront && apiContext) {
       bottomBar = document.createElement("div");
       bottomBar.setAttribute("data-cabina-tryon-bottom-bar", "");
@@ -8055,7 +8124,7 @@
         );
         bottomBar.appendChild(selectStyleUI);
       }
-      addToCart = createAddToCartButton(
+      const creaCarrello = () => createAddToCartButton(
         {
           add: getLocaleString("reveal_result.add_to_cart"),
           adding: getLocaleStringDefault("reveal_result.adding_to_cart", "Adding…"),
@@ -8071,13 +8140,18 @@
           // l'acquirente (rilievo Kilo #522).
           primaDelClic: () => {
             if (!document.querySelector(BLOCCO_OPZIONI_WIX)) return;
-            const controllo = tagliaConsigliata ? trovaTaglia(tagliaConsigliata) : null;
+            const controllo = consiglioInVista ? trovaTaglia(consiglioInVista.size) : null;
             if (controllo?.nessunaScelta()) controllo.applica();
           }
         }
       );
-      if (addToCart) bottomBar.appendChild(addToCart);
       bottomBar.appendChild(vediCapo);
+      const montaCarrello = () => {
+        addToCart = creaCarrello();
+        if (addToCart) vediCapo.before(addToCart);
+        return addToCart != null;
+      };
+      if (!montaCarrello() && !pulsanteAlPosto()) ritentaCarrello = montaCarrello;
       resultActions = createResultActions(
         renderResults[0],
         resultId ?? null,
@@ -8370,8 +8444,8 @@
     overlay.appendChild(imageContainer);
     (stage ?? document.body).appendChild(overlay);
     if (bottomBar) {
-      const slot = inline ? document.querySelector(`[${SIZE_HOST_ATTR}]`) ?? creaSizeHostSottoIlPulsante() : null;
-      (slot ?? overlay).appendChild(bottomBar);
+      const slot = inline ? document.querySelector(`[${SIZE_HOST_ATTR}]`) ?? creaSizeHostSottoIlPulsante() : overlay;
+      slot?.appendChild(bottomBar);
       bottomBarElement = bottomBar;
     }
     if (!inline && typeof ResizeObserver !== "undefined") {
@@ -8410,6 +8484,48 @@
       document.head.appendChild(style);
     }
     overlayElement = overlay;
+    if (stage) {
+      portaInVista(stage);
+      const pagina = window.location.pathname;
+      const largo = (s) => s.parentElement?.offsetWidth ?? 0;
+      let larghezza = largo(stage);
+      let finestra = window.innerWidth;
+      timerStage = setInterval(() => {
+        if (stage?.isConnected) {
+          const ora = largo(stage);
+          if (ora) [larghezza, finestra] = [ora, window.innerWidth];
+        } else {
+          if (window.location.pathname !== pagina) return onClose();
+          const nuovo = findStage();
+          const attesa = larghezza * Math.min(1, window.innerWidth / finestra);
+          if (nuovo?.hasAttribute(AUTO_ATTR) && largo(nuovo) < attesa * 0.7) {
+            nuovo.remove();
+          } else if (nuovo) {
+            const vecchio = stage;
+            stage = nuovo;
+            if (getComputedStyle(stage).position === "static") stage.style.position = "relative";
+            if (!ingrandita) stage.appendChild(overlay);
+            if (vecchio?.hasAttribute(AUTO_ATTR)) vecchio.remove();
+          }
+        }
+        if (!overlay.isConnected) return;
+        const bottone = document.querySelector("[data-cabina-widget-btn]");
+        let slot = document.querySelector(`[${SIZE_HOST_ATTR}]`);
+        if (slot?.hasAttribute(AUTO_ATTR) && bottone && slot.parentElement !== bottone.parentElement) bottone.after(slot);
+        if (bottomBarElement && !bottomBarElement.isConnected) {
+          slot ??= creaSizeHostSottoIlPulsante();
+          slot?.append(bottomBarElement);
+        }
+        if (ritentaCarrello && !altroCapoInVista && pulsanteAlPosto() && ritentaCarrello()) ritentaCarrello = null;
+        const fuoriPosto = sizeBadgeElement && (!sizeBadgeElement.isConnected || overlay.contains(sizeBadgeElement));
+        if (sizeBadgeElement && consiglioInVista && (slot || bottone)) {
+          const scegli = sizeBadgeElement.querySelector("[data-cabina-size-choose]");
+          if (fuoriPosto || !scegli || !controlloInVista?.presente()) controlloInVista = trovaTaglia(consiglioInVista.size);
+          const daRifare = controlloInVista ? fuoriPosto || !scegli || scegli.disabled !== controlloInVista.scelta() : fuoriPosto && !scegli;
+          if (daRifare) updateSizeBadge(consiglioInVista);
+        }
+      }, 250);
+    }
     return overlay;
   }
   function updateSizeBadge(recommendation) {
@@ -8419,6 +8535,8 @@
     mountSizeBadge(overlayElement, recommendation);
   }
   function removeTryOnOverlay() {
+    if (timerStage) clearInterval(timerStage);
+    timerStage = null;
     if (overlayElement) {
       const handler = overlayElement.__escHandler;
       if (handler) {
@@ -8552,8 +8670,7 @@
     }
   }
   function showUnsupportedTooltip(button) {
-    const existing = document.querySelector("[data-cabina-tooltip]");
-    if (existing) existing.remove();
+    if (document.querySelector("[data-cabina-tooltip]")) return;
     const tooltip = document.createElement("div");
     tooltip.setAttribute("data-cabina-tooltip", "");
     tooltip.style.cssText = [
@@ -9308,6 +9425,10 @@
       return;
     }
     osservatoreBottone = osservatore;
+    window.addEventListener("click", alClick, true);
+    window.addEventListener("pointerdown", allaPressione, true);
+    window.addEventListener("pointerup", alRilascio, true);
+    window.addEventListener("pointercancel", pressioneAnnullata, true);
   }
   function nascondiFuoriDalProdottoWix(button) {
     const wix = document.querySelector('meta[name="generator"]')?.getAttribute("content")?.trim().toLowerCase().startsWith("wix.com") ?? false;
@@ -9335,6 +9456,46 @@
     button.style.width = "100%";
     button.style.boxSizing = "border-box";
   }
+  function apriCabina(button) {
+    if (!isBrowserSupported()) {
+      showUnsupportedTooltip(button);
+      return;
+    }
+    if (widgetContext.state === "idle") {
+      if (!sessionStarted && currentApiKey) {
+        sessionStarted = true;
+        notifySessionStart(currentApiKey, widgetContext.baseUrl ?? "").then((r) => {
+          currentSessionId = r.sessionId ?? null;
+        }).catch(() => {
+        });
+      }
+      avviaAnalisiCapo();
+      rispostaPerChi = void 0;
+      widgetContext = widgetReducer(widgetContext, { type: "OPEN" });
+      renderState(button);
+    }
+  }
+  let pressione = null;
+  function pulsanteSotto(e) {
+    return bottoneIniettato && e.target instanceof Node && bottoneIniettato.contains(e.target) ? bottoneIniettato : null;
+  }
+  function alClick(e) {
+    const bottone = pulsanteSotto(e);
+    if (bottone) apriCabina(bottone);
+  }
+  function allaPressione(e) {
+    const bottone = e.button === 0 ? pulsanteSotto(e) : null;
+    pressione = bottone && { bottone, genitore: bottone.parentElement };
+  }
+  function alRilascio() {
+    const p = pressione;
+    pressione = null;
+    if (!p || p.bottone.isConnected && p.bottone.parentElement === p.genitore) return;
+    setTimeout(() => apriCabina(bottoneIniettato ?? p.bottone), 50);
+  }
+  function pressioneAnnullata() {
+    pressione = null;
+  }
   function injectButton(config) {
     if (document.querySelector("[data-cabina-widget-btn]")) return;
     const explicitTarget = document.querySelector(`[${BUTTON_TARGET_ATTR}]`);
@@ -9354,25 +9515,7 @@
       "cursor:pointer",
       "font-family:inherit"
     ].join(";");
-    button.addEventListener("click", () => {
-      if (!isBrowserSupported()) {
-        showUnsupportedTooltip(button);
-        return;
-      }
-      if (widgetContext.state === "idle") {
-        if (!sessionStarted && currentApiKey) {
-          sessionStarted = true;
-          notifySessionStart(currentApiKey, widgetContext.baseUrl ?? "").then((r) => {
-            currentSessionId = r.sessionId ?? null;
-          }).catch(() => {
-          });
-        }
-        avviaAnalisiCapo();
-        rispostaPerChi = void 0;
-        widgetContext = widgetReducer(widgetContext, { type: "OPEN" });
-        renderState(button);
-      }
-    });
+    button.addEventListener("click", () => apriCabina(button));
     if (anchor && anchor.parentElement === container) {
       anchor.insertAdjacentElement("afterend", button);
     } else {
