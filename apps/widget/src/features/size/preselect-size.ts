@@ -25,9 +25,10 @@
  * carrello" resterebbero su quella sbagliata.
  */
 
-/** Come si chiama «taglia» nei temi delle 5 lingue che serviamo, più le grafie
- *  tedesche senza umlaut che i temi usano spesso negli attributi. */
-const SIZE_OPTION_NAME = /(size|taglia|talla|gr(ö|oe|o)sse|taille|maat)/i;
+/** Come si chiama «taglia» nei temi delle lingue che serviamo, più le grafie
+ *  tedesche senza umlaut che i temi usano spesso negli attributi. «Dimensione» è
+ *  il nome predefinito di PrestaShop in italiano. */
+const SIZE_OPTION_NAME = /(size|taglia|talla|gr(ö|oe|o)sse|taille|maat|dimensione|tamanho|ukuran)/i;
 
 /** Il blocco delle opzioni (colore, taglia) nella scheda prodotto di Wix Stores. */
 export const BLOCCO_OPZIONI_WIX = '[data-hook="product-options"]';

@@ -4095,600 +4095,6 @@
       return ridotta;
     });
   }
-  async function fetchWithTimeout(url, options = {}, timeoutMs = 1e4) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      return await fetch(url, { ...options, signal: controller.signal });
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  const CONFIG_RETRY_DELAY_MS = 3e3;
-  async function tentaConfig(url) {
-    let status = 0;
-    try {
-      const res = await fetchWithTimeout(url);
-      status = res.status;
-      const body = await res.json().catch((err) => {
-        if (err instanceof SyntaxError) {
-          console.error("[widget] error=INVALID_JSON");
-        }
-        throw err;
-      });
-      if (!res.ok || body.error) {
-        console.error(`[widget] error=${body.error?.code ?? "INTERNAL_ERROR"}`);
-        return { config: null, transitorio: res.status >= 500 };
-      }
-      if (!body.data) {
-        console.error("[widget] error=INTERNAL_ERROR");
-        return { config: null, transitorio: false };
-      }
-      return { config: body.data, transitorio: false };
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        console.error("[widget] error=TIMEOUT");
-      } else if (!(err instanceof SyntaxError)) {
-        console.error("[widget] error=INTERNAL_ERROR");
-      }
-      return { config: null, transitorio: !(err instanceof SyntaxError) || status >= 500 };
-    }
-  }
-  async function fetchWidgetConfig(apiKey2, baseUrl = "", retryDelayMs = CONFIG_RETRY_DELAY_MS) {
-    const sanitizedBase = baseUrl.replace(/\/+$/, "");
-    const url = `${sanitizedBase}/api/widget/config?api_key=${encodeURIComponent(apiKey2)}`;
-    const primo = await tentaConfig(url);
-    if (primo.config || !primo.transitorio) return primo.config;
-    await new Promise((r) => setTimeout(r, retryDelayMs));
-    return (await tentaConfig(url)).config;
-  }
-  async function fetchSizeTables(apiKey2, baseUrl = "") {
-    try {
-      const sanitizedBase = baseUrl.replace(/\/+$/, "");
-      const url = `${sanitizedBase}/api/widget/size-tables?api_key=${encodeURIComponent(apiKey2)}`;
-      const res = await fetchWithTimeout(url);
-      const body = await res.json().catch((err) => {
-        if (err instanceof SyntaxError) {
-          console.error("[widget] error=INVALID_JSON");
-        }
-        throw err;
-      });
-      if (!res.ok || body.error) {
-        console.error(`[widget] error=${body.error?.code ?? "INTERNAL_ERROR"}`);
-        return null;
-      }
-      return body.data ?? [];
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        console.error("[widget] error=TIMEOUT");
-      } else if (!(err instanceof SyntaxError)) {
-        console.error("[widget] error=INTERNAL_ERROR");
-      }
-      return null;
-    }
-  }
-  async function convertHeicPhoto(apiKey2, photoDataUrl, baseUrl = "") {
-    try {
-      const res = await fetchWithTimeout(
-        `${baseUrl.replace(/\/+$/, "")}/api/widget/converti`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=UTF-8" },
-          body: JSON.stringify({ api_key: apiKey2, photo: photoDataUrl.slice(photoDataUrl.indexOf(",") + 1) })
-        },
-        3e4
-      );
-      const body = await res.json().catch(() => null);
-      if (!res.ok || !body?.data?.photo) {
-        console.error(`[cabina] converti HTTP ${res.status}`, body?.error ?? "");
-        return null;
-      }
-      return `data:image/jpeg;base64,${body.data.photo}`;
-    } catch {
-      console.error("[cabina] converti: nessuna risposta");
-      return null;
-    }
-  }
-  async function estimateMeasuresFromPhoto(apiKey2, photoDataUrl, baseUrl = "") {
-    try {
-      const sanitizedBase = baseUrl.replace(/\/+$/, "");
-      const url = `${sanitizedBase}/api/widget/estimate-measures`;
-      const colonIdx = photoDataUrl.indexOf(",");
-      const base64 = colonIdx !== -1 ? photoDataUrl.slice(colonIdx + 1) : photoDataUrl;
-      const mimeMatch = photoDataUrl.match(/data:(image\/[\w+]+)/);
-      const mimeType = mimeMatch?.[1] ?? "image/jpeg";
-      const res = await fetchWithTimeout(
-        url,
-        {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=UTF-8" },
-          body: JSON.stringify({ api_key: apiKey2, photo: base64, mimeType })
-        },
-        15e3
-      );
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        console.error(`[cabina] estimate-measures HTTP ${res.status}`, body?.error ?? "");
-        return {};
-      }
-      if (body?.error) {
-        console.error("[cabina] estimate-measures errore", body.error);
-        if (body.error.code === VISION_UNAVAILABLE_ERROR) throw new Error(VISION_UNAVAILABLE_ERROR);
-        return {};
-      }
-      return body?.data ?? {};
-    } catch (e) {
-      if (e instanceof Error && e.message === VISION_UNAVAILABLE_ERROR) throw e;
-      if (e instanceof DOMException && (e.name === "AbortError" || e.name === "TimeoutError")) {
-        console.error("[cabina] estimate-measures: nessuna risposta entro il timeout del client");
-        throw new Error(VISION_UNAVAILABLE_ERROR);
-      }
-      return {};
-    }
-  }
-  async function analyzeGarmentFromUrl(apiKey2, productImageUrl, baseUrl = "") {
-    try {
-      const sanitizedBase = baseUrl.replace(/\/+$/, "");
-      const url = `${sanitizedBase}/api/widget/analyze-garment`;
-      const res = await fetchWithTimeout(
-        url,
-        {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=UTF-8" },
-          body: JSON.stringify({ api_key: apiKey2, productImageUrl })
-        },
-        // ⚠️ 2026-07-30 — erano 3_000, e il client abortiva SEMPRE: misurato in
-        // produzione, la route risponde in 3,7-8,5s perché scarica l'immagine dal
-        // CDN del negozio e poi interroga il modello vision. Il valore andava bene
-        // finché l'analisi era spenta e tornava `unknown` in mezzo secondo: appena
-        // ha iniziato a funzionare davvero, il timeout del client l'ha resa
-        // inutile — `catch → return null`, categoria `auto`, FASHN di nuovo a
-        // indovinare. Allineato a `estimateMeasuresFromPhoto`, che chiama lo
-        // stesso backend vision con gli stessi tempi. Non blocca nulla:
-        // l'analisi parte al DOMContentLoaded e serve solo al click sul try-on.
-        15e3
-      );
-      const body = await res.json().catch(() => null);
-      if (!res.ok || !body?.data) return null;
-      return body.data;
-    } catch {
-      return null;
-    }
-  }
-  async function fetchCatalog(apiKey2, baseUrl = "") {
-    try {
-      const sanitizedBase = baseUrl.replace(/\/+$/, "");
-      const url = `${sanitizedBase}/api/widget/catalog`;
-      const res = await fetchWithTimeout(
-        url,
-        {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=UTF-8" },
-          body: JSON.stringify({ api_key: apiKey2 })
-        },
-        5e3
-      );
-      const body = await res.json().catch(() => null);
-      if (!res.ok || !body?.data) return null;
-      return body.data;
-    } catch {
-      return null;
-    }
-  }
-  async function aspettandoAlPiu(principale, altro, maxMs = 1e3) {
-    const esito = await principale;
-    await Promise.race([altro.catch(() => {
-    }), new Promise((fatto) => setTimeout(fatto, maxMs))]);
-    return esito;
-  }
-  async function tryonGenerative(apiKey2, baseUrl, modelImageData, garments, productPageUrl, identity) {
-    try {
-      const sanitizedBase = baseUrl.replace(/\/+$/, "");
-      const url = `${sanitizedBase}/api/widget/tryon-generative`;
-      const timeoutMs = 1e5 + 25e3 * Math.max(0, garments.length - 1);
-      const res = await fetchWithTimeout(
-        url,
-        {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=UTF-8" },
-          body: JSON.stringify({
-            api_key: apiKey2,
-            modelImageData,
-            // ⚠️ 2026-07-26 — `SelectedGarment` usa `imageUrl`, ma lo schema della
-            // route vuole `url`: serializzare l'array com'era faceva rispondere
-            // `VALIDATION_ERROR: Required` a OGNI richiesta, quindi il try-on
-            // generativo non è mai riuscito da quando 12.3 ha introdotto l'array
-            // (prima il campo era un singolo `garmentImageUrl`). Il widget tratta
-            // ogni errore come fallback silenzioso verso l'overlay, per questo il
-            // guasto non si è mai visto da fuori. Mappare qui, non rinominare il
-            // campo nello stato: `imageUrl` è il nome usato in tutto il widget.
-            // 2026-08-09 — anche `removeExisting` passa com'è: quando è undefined
-            // JSON.stringify fa sparire la chiave e la route applica il default
-            // retrocompatibile (regola legacy lato rendering).
-            // 2026-08-12 — anche `garmentPhotoType` passa com'è: undefined sparisce,
-            // e la route applica il default "auto".
-            garments: garments.map((g) => ({
-              url: g.imageUrl,
-              category: g.category,
-              removeExisting: g.removeExisting,
-              garmentPhotoType: g.garmentPhotoType
-            })),
-            productPageUrl: normalizeProductUrl(productPageUrl),
-            photoSource: identity.photoSource,
-            // undefined → la chiave sparisce dal JSON, come `removeExisting`.
-            consentVersion: identity.consentVersion
-          })
-        },
-        timeoutMs
-      );
-      const body = await res.json().catch(() => null);
-      if (!res.ok || body?.error || !body?.data) {
-        const quota = body?.error?.code === "GENERATIVE_QUOTA_EXCEEDED";
-        const contenuto = body?.error?.code === "CONTENT_NOT_ALLOWED";
-        const persona = body?.error?.code === "NO_PERSON_IN_PHOTO";
-        return { ok: false, reason: quota ? "quota" : contenuto ? "content" : persona ? "person" : "technical" };
-      }
-      return { ok: true, ...body.data };
-    } catch {
-      return { ok: false, reason: "technical" };
-    }
-  }
-  function sendTryonReport(apiKey2, baseUrl, resultId, reason) {
-    const sanitizedBase = baseUrl.replace(/\/+$/, "");
-    const url = `${sanitizedBase}/api/widget/tryon-report`;
-    fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=UTF-8" },
-      keepalive: true,
-      body: JSON.stringify({
-        api_key: apiKey2,
-        resultId: resultId ?? null,
-        reason: null
-      })
-    }).catch(() => {
-    });
-  }
-  function notifySessionComplete(apiKey2, baseUrl, sessionId) {
-    const sanitizedBase = baseUrl.replace(/\/+$/, "");
-    const url = `${sanitizedBase}/api/widget/session/complete`;
-    fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=UTF-8" },
-      keepalive: true,
-      body: JSON.stringify({
-        api_key: apiKey2,
-        session_id: sessionId
-      })
-    }).catch(() => {
-    });
-  }
-  function randomSessionRef() {
-    try {
-      if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-        return crypto.randomUUID();
-      }
-    } catch {
-    }
-    return `sref-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  }
-  function sendConsentEvent(apiKey2, baseUrl, payload) {
-    const sanitizedBase = baseUrl.replace(/\/+$/, "");
-    const url = `${sanitizedBase}/api/widget/consent-event`;
-    fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=UTF-8" },
-      keepalive: true,
-      body: JSON.stringify({
-        api_key: apiKey2,
-        sessionRef: randomSessionRef(),
-        consentVersion: payload.consentVersion,
-        eventType: payload.eventType
-      })
-    }).catch(() => {
-    });
-  }
-  async function notifySessionStart(apiKey2, baseUrl = "") {
-    try {
-      const sanitizedBase = baseUrl.replace(/\/+$/, "");
-      const url = `${sanitizedBase}/api/widget/session`;
-      const res = await fetchWithTimeout(
-        url,
-        {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=UTF-8" },
-          body: JSON.stringify({ api_key: apiKey2 })
-        },
-        1e4
-      );
-      const body = await res.json().catch(() => null);
-      if (!res.ok || body?.error) {
-        const code = body?.error?.code ?? "INTERNAL_ERROR";
-        console.error(`[widget] error=${code}`);
-        return { ok: false, errorCode: code };
-      }
-      return { ok: true, sessionId: body?.data?.session_id };
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        console.error("[widget] error=TIMEOUT");
-      } else {
-        console.error("[widget] error=INTERNAL_ERROR");
-      }
-      return { ok: false, errorCode: "INTERNAL_ERROR" };
-    }
-  }
-  const DISSOLVENZA_MS = 900;
-  const ATTESA_MAX_MS = 5e3;
-  function creaSpecchio(foto, testoAttesa, colore) {
-    stile();
-    const el = document.createElement("div");
-    el.setAttribute("data-cabina-rendering", "");
-    el.setAttribute("data-cabina-specchio", "");
-    el.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px;text-align:center;";
-    const taglia = document.createElement("p");
-    taglia.setAttribute("data-cabina-specchio-taglia", "");
-    taglia.setAttribute("aria-live", "polite");
-    taglia.style.cssText = "margin:0;font-size:16px;font-weight:700;color:#1a1a1a;min-height:1.4em;";
-    const riquadro = document.createElement("div");
-    riquadro.style.cssText = "position:relative;overflow:hidden;border-radius:8px;height:min(400px,55vh);aspect-ratio:4/5;background:#f3f4f6;";
-    const img = document.createElement("img");
-    img.src = foto;
-    img.alt = "";
-    img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;";
-    const riflesso = document.createElement("div");
-    riflesso.setAttribute("data-cabina-specchio-riflesso", "");
-    riflesso.style.cssText = "position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,0.45) 50%,transparent 70%);background-size:250% 100%;animation:cabina-specchio 2.2s ease-in-out infinite;";
-    riquadro.append(img, riflesso);
-    const attesa = document.createElement("p");
-    attesa.style.cssText = "display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:#333;";
-    const punto = document.createElement("span");
-    punto.setAttribute("data-cabina-specchio-punto", "");
-    punto.style.cssText = `width:16px;height:16px;border:2px solid #e0e0e0;border-top-color:${colore};border-radius:50%;animation:cabina-spin 0.8s linear infinite;`;
-    attesa.append(punto, testoAttesa);
-    el.append(taglia, riquadro, attesa);
-    return {
-      el,
-      mostraTaglia(testo) {
-        taglia.textContent = testo;
-      },
-      async trasforma(url) {
-        const risultato = new Image();
-        risultato.alt = "";
-        risultato.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity ${DISSOLVENZA_MS}ms ease-in-out;`;
-        const caricata = await new Promise((ok) => {
-          const t = setTimeout(() => ok(false), ATTESA_MAX_MS);
-          risultato.onload = () => (clearTimeout(t), ok(true));
-          risultato.onerror = () => (clearTimeout(t), ok(false));
-          risultato.src = url;
-        });
-        if (!caricata || !el.isConnected) return;
-        riflesso.remove();
-        attesa.remove();
-        riquadro.appendChild(risultato);
-        const senzaMoto = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-        if (senzaMoto) risultato.style.transition = "none";
-        void risultato.offsetWidth;
-        risultato.style.opacity = "1";
-        if (!senzaMoto) await new Promise((ok) => setTimeout(ok, DISSOLVENZA_MS + 100));
-      }
-    };
-  }
-  function stile() {
-    if (document.getElementById("cabina-specchio-styles")) return;
-    const s = document.createElement("style");
-    s.id = "cabina-specchio-styles";
-    s.textContent = "@keyframes cabina-specchio{from{background-position:150% 0}to{background-position:-100% 0}}@keyframes cabina-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion: reduce){[data-cabina-specchio-riflesso],[data-cabina-specchio-punto]{animation:none!important}}";
-    document.head.appendChild(s);
-  }
-  const localeCache = /* @__PURE__ */ new Map();
-  const inFlightLocales = /* @__PURE__ */ new Map();
-  let currentLocale = null;
-  let currentLocaleLang = null;
-  function linguaDelWidget(tag) {
-    const primary = tag.split("-")[0]?.toLowerCase() ?? "";
-    if (primary === "pt") return "pt-BR";
-    if (primary === "in") return "id";
-    return WIDGET_LANGUAGES.includes(primary) ? primary : null;
-  }
-  function resolveLanguage(defaultLanguage) {
-    if (typeof document !== "undefined" && document.documentElement) {
-      const docLang = document.documentElement.lang;
-      if (docLang) {
-        const lingua = linguaDelWidget(docLang);
-        if (lingua) return lingua;
-      }
-    }
-    if (typeof navigator !== "undefined") {
-      const navLang = navigator.language;
-      if (navLang) {
-        const lingua = linguaDelWidget(navLang);
-        if (lingua) return lingua;
-      }
-    }
-    if (WIDGET_LANGUAGES.includes(defaultLanguage)) return defaultLanguage;
-    return "en";
-  }
-  async function loadLocale(lang, baseUrl) {
-    const cached = localeCache.get(lang);
-    if (cached) {
-      currentLocale = cached;
-      currentLocaleLang = lang;
-      return cached;
-    }
-    const inflight = inFlightLocales.get(lang);
-    if (inflight) return inflight;
-    const fallbackEn = () => {
-      if (lang !== "en") return loadLocale("en", baseUrl);
-      return Promise.reject(new Error("Cannot load any locale"));
-    };
-    const promise = (async () => {
-      try {
-        const sanitizedBase = baseUrl.replace(/\/+$/, "");
-        const url = `${sanitizedBase}/locales/${lang}.json`;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 5e3);
-        let res;
-        try {
-          res = await fetch(url, { signal: controller.signal });
-        } finally {
-          clearTimeout(timer);
-        }
-        if (!res.ok) return fallbackEn();
-        const dict = await res.json();
-        localeCache.set(lang, dict);
-        currentLocale = dict;
-        currentLocaleLang = lang;
-        return dict;
-      } catch {
-        return fallbackEn();
-      }
-    })();
-    inFlightLocales.set(lang, promise);
-    return promise.finally(() => inFlightLocales.delete(lang));
-  }
-  function getLocaleStringOr(key, fallbackKey, vars) {
-    const value = getLocaleString(key, vars);
-    return value === key ? getLocaleString(fallbackKey, vars) : value;
-  }
-  function getLocaleStringDefault(key, fallback, vars) {
-    const value = getLocaleString(key, vars);
-    if (value !== key) return value;
-    return vars ? fallback.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`) : fallback;
-  }
-  function getLocaleString(key, vars) {
-    if (!currentLocale) return key;
-    const keys = key.split(".");
-    let value = currentLocale;
-    for (const k of keys) {
-      if (value == null || typeof value !== "object") return key;
-      value = value[k];
-    }
-    if (typeof value !== "string") return key;
-    if (vars) {
-      return value.replace(
-        /\{\{(\w+)\}\}/g,
-        (_, varKey) => vars[varKey] ?? `{{${varKey}}}`
-      );
-    }
-    return value;
-  }
-  function widgetReducer(context, event) {
-    switch (context.state) {
-      case "idle":
-        if (event.type === "OPEN") return { ...context, state: "photo" };
-        return context;
-      case "photo":
-        if (event.type === "PHOTO_UPLOADED") return { ...context, state: "form", photoData: event.dataUrl, identityMode: "user_photo", error: null };
-        if (event.type === "PHOTO_CAPTURED") return { ...context, state: "form", photoData: event.dataUrl, identityMode: "user_photo", error: null };
-        if (event.type === "PRESET_MODEL_SELECTED") return {
-          ...context,
-          // Proposta (a) 2026-07-31: il percorso modella ora PASSA dal `form`
-          // misure (auto-rilevamento dalla foto della modella + conferma
-          // dell'acquirente), così la raccomandazione taglia è disponibile anche
-          // "senza foto". Prima saltava il form (Task 2.5) → niente consiglio.
-          state: "form",
-          photoData: event.dataUrl,
-          identityMode: "preset_model",
-          // Form fresco: le misure le popolano l'auto-rilevamento sulla foto
-          // modella e gli edit dell'acquirente. Anchor azzerati fino alla stima.
-          measures: null,
-          measureSource: null,
-          error: null
-        };
-        if (event.type === "PHOTO_RETRY") return { ...context, state: "photo", photoData: null, identityMode: null, error: null };
-        if (event.type === "CLOSE") return { ...context, state: "closed" };
-        return context;
-      case "form":
-        if (event.type === "MEASURES_CONFIRMED") {
-          const base = { ...context, measures: event.measures, measureSource: event.measureSource ?? "manual", fit: event.fit ?? "regular" };
-          return event.garments && event.garments.length > 0 ? { ...base, state: "rendering", selectedGarments: event.garments, error: null } : { ...base, state: "garment_select" };
-        }
-        if (event.type === "BACK") return { ...context, state: "photo", photoData: null, identityMode: null, error: null };
-        if (event.type === "CLOSE") return { ...context, state: "closed" };
-        return context;
-      case "garment_select":
-        if (event.type === "GARMENTS_CONFIRMED") return { ...context, state: "rendering", selectedGarments: event.garments, error: null };
-        if (event.type === "BACK") return { ...context, state: "form", error: null };
-        if (event.type === "CLOSE") return { ...context, state: "closed" };
-        return context;
-      case "rendering":
-        if (event.type === "RENDER_SUCCESS") return { ...context, state: "tryon", renderResult: event.results, currentAngle: 0, error: null };
-        if (event.type === "RENDER_ERROR") return { ...context, state: "form", error: event.error };
-        return context;
-      case "tryon":
-        if (event.type === "ANGLE_CHANGED") return { ...context, currentAngle: event.angle };
-        if (event.type === "BACK") return { ...context, state: "garment_select", error: null };
-        if (event.type === "CLOSE") return { ...context, state: "closed" };
-        return context;
-      default:
-        return context;
-    }
-  }
-  function createInitialContext() {
-    return { state: "idle", error: null, renderResult: null, photoData: null, measures: null, baseUrl: "", currentAngle: 0, recommendedSize: null, measureSource: null, identityMode: null, selectedGarments: null };
-  }
-  function resetSessionContext(prev) {
-    return { ...createInitialContext(), baseUrl: prev.baseUrl };
-  }
-  function parseBrowser(ua) {
-    let name = "unknown";
-    let version = 0;
-    let isMobile = false;
-    const uaLower = ua.toLowerCase();
-    if (/mobi|android|iphone|ipad/i.test(uaLower)) {
-      isMobile = true;
-    }
-    const edgeMatch = /edg(?:e|a|ios)?\/(\d+)/i.exec(uaLower);
-    if (edgeMatch) {
-      name = "edge";
-      version = parseInt(edgeMatch[1], 10);
-      return { name, version, isMobile };
-    }
-    const chromeMatch = /(?:chrome|crios)\/(\d+)/i.exec(uaLower);
-    if (chromeMatch && !/opr|opera/i.test(uaLower)) {
-      name = "chrome";
-      version = parseInt(chromeMatch[1], 10);
-      return { name, version, isMobile };
-    }
-    const firefoxMatch = /(?:firefox|fxios)\/(\d+)/i.exec(uaLower);
-    if (firefoxMatch) {
-      name = "firefox";
-      version = parseInt(firefoxMatch[1], 10);
-      return { name, version, isMobile };
-    }
-    const safariMatch = /version\/(\d+).*safari/i.exec(uaLower);
-    if (safariMatch && !/chrome|crios|edg/i.test(uaLower)) {
-      name = "safari";
-      version = parseInt(safariMatch[1], 10);
-      return { name, version, isMobile };
-    }
-    return { name, version, isMobile };
-  }
-  const MIN_VERSIONS = {
-    chrome: { desktop: 120, mobile: 100 },
-    firefox: { desktop: 120, mobile: 120 },
-    safari: { desktop: 17, mobile: 16 },
-    edge: { desktop: 120, mobile: 100 }
-  };
-  function isBrowserSupported() {
-    if (typeof navigator === "undefined") return true;
-    const { name, version, isMobile } = parseBrowser(navigator.userAgent);
-    const minVersions = MIN_VERSIONS[name];
-    if (!minVersions) return true;
-    const min = isMobile ? minVersions.mobile : minVersions.desktop;
-    return version >= min;
-  }
-  const BROWSER_UPDATE_URLS = {
-    chrome: "https://www.google.com/chrome/",
-    firefox: "https://www.mozilla.org/firefox/",
-    safari: "https://support.apple.com/safari",
-    edge: "https://www.microsoft.com/edge",
-    unknown: "https://browsehappy.com/"
-  };
-  function getBrowserUpdateLink() {
-    if (typeof navigator === "undefined") return BROWSER_UPDATE_URLS.unknown;
-    const { name } = parseBrowser(navigator.userAgent);
-    return BROWSER_UPDATE_URLS[name] ?? BROWSER_UPDATE_URLS.unknown;
-  }
   const FETCH_BLOB_TIMEOUT_MS = 15e3;
   function extensionFromMime(mime) {
     if (mime.includes("jpeg") || mime.includes("jpg")) return "jpg";
@@ -5087,6 +4493,602 @@
     const form = trovaPulsanteAcquisto()?.closest("form");
     const id = form?.querySelector('[name="id"]')?.value;
     return id ? immaginiVarianti.get(id) ?? null : null;
+  }
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 1e4) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const CONFIG_RETRY_DELAY_MS = 3e3;
+  async function tentaConfig(url) {
+    let status = 0;
+    try {
+      const res = await fetchWithTimeout(url);
+      status = res.status;
+      const body = await res.json().catch((err) => {
+        if (err instanceof SyntaxError) {
+          console.error("[widget] error=INVALID_JSON");
+        }
+        throw err;
+      });
+      if (!res.ok || body.error) {
+        console.error(`[widget] error=${body.error?.code ?? "INTERNAL_ERROR"}`);
+        return { config: null, transitorio: res.status >= 500 };
+      }
+      if (!body.data) {
+        console.error("[widget] error=INTERNAL_ERROR");
+        return { config: null, transitorio: false };
+      }
+      return { config: body.data, transitorio: false };
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        console.error("[widget] error=TIMEOUT");
+      } else if (!(err instanceof SyntaxError)) {
+        console.error("[widget] error=INTERNAL_ERROR");
+      }
+      return { config: null, transitorio: !(err instanceof SyntaxError) || status >= 500 };
+    }
+  }
+  async function fetchWidgetConfig(apiKey2, baseUrl = "", retryDelayMs = CONFIG_RETRY_DELAY_MS) {
+    const sanitizedBase = baseUrl.replace(/\/+$/, "");
+    const url = `${sanitizedBase}/api/widget/config?api_key=${encodeURIComponent(apiKey2)}`;
+    const primo = await tentaConfig(url);
+    if (primo.config || !primo.transitorio) return primo.config;
+    await new Promise((r) => setTimeout(r, retryDelayMs));
+    return (await tentaConfig(url)).config;
+  }
+  async function fetchSizeTables(apiKey2, baseUrl = "") {
+    try {
+      const sanitizedBase = baseUrl.replace(/\/+$/, "");
+      const url = `${sanitizedBase}/api/widget/size-tables?api_key=${encodeURIComponent(apiKey2)}`;
+      const res = await fetchWithTimeout(url);
+      const body = await res.json().catch((err) => {
+        if (err instanceof SyntaxError) {
+          console.error("[widget] error=INVALID_JSON");
+        }
+        throw err;
+      });
+      if (!res.ok || body.error) {
+        console.error(`[widget] error=${body.error?.code ?? "INTERNAL_ERROR"}`);
+        return null;
+      }
+      return body.data ?? [];
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        console.error("[widget] error=TIMEOUT");
+      } else if (!(err instanceof SyntaxError)) {
+        console.error("[widget] error=INTERNAL_ERROR");
+      }
+      return null;
+    }
+  }
+  async function convertHeicPhoto(apiKey2, photoDataUrl, baseUrl = "") {
+    try {
+      const res = await fetchWithTimeout(
+        `${baseUrl.replace(/\/+$/, "")}/api/widget/converti`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
+          body: JSON.stringify({ api_key: apiKey2, photo: photoDataUrl.slice(photoDataUrl.indexOf(",") + 1) })
+        },
+        3e4
+      );
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.data?.photo) {
+        console.error(`[cabina] converti HTTP ${res.status}`, body?.error ?? "");
+        return null;
+      }
+      return `data:image/jpeg;base64,${body.data.photo}`;
+    } catch {
+      console.error("[cabina] converti: nessuna risposta");
+      return null;
+    }
+  }
+  async function estimateMeasuresFromPhoto(apiKey2, photoDataUrl, baseUrl = "") {
+    try {
+      const sanitizedBase = baseUrl.replace(/\/+$/, "");
+      const url = `${sanitizedBase}/api/widget/estimate-measures`;
+      const colonIdx = photoDataUrl.indexOf(",");
+      const base64 = colonIdx !== -1 ? photoDataUrl.slice(colonIdx + 1) : photoDataUrl;
+      const mimeMatch = photoDataUrl.match(/data:(image\/[\w+]+)/);
+      const mimeType = mimeMatch?.[1] ?? "image/jpeg";
+      const res = await fetchWithTimeout(
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
+          body: JSON.stringify({ api_key: apiKey2, photo: base64, mimeType })
+        },
+        15e3
+      );
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        console.error(`[cabina] estimate-measures HTTP ${res.status}`, body?.error ?? "");
+        return {};
+      }
+      if (body?.error) {
+        console.error("[cabina] estimate-measures errore", body.error);
+        if (body.error.code === VISION_UNAVAILABLE_ERROR) throw new Error(VISION_UNAVAILABLE_ERROR);
+        return {};
+      }
+      return body?.data ?? {};
+    } catch (e) {
+      if (e instanceof Error && e.message === VISION_UNAVAILABLE_ERROR) throw e;
+      if (e instanceof DOMException && (e.name === "AbortError" || e.name === "TimeoutError")) {
+        console.error("[cabina] estimate-measures: nessuna risposta entro il timeout del client");
+        throw new Error(VISION_UNAVAILABLE_ERROR);
+      }
+      return {};
+    }
+  }
+  async function analyzeGarmentFromUrl(apiKey2, productImageUrl, baseUrl = "") {
+    try {
+      const sanitizedBase = baseUrl.replace(/\/+$/, "");
+      const url = `${sanitizedBase}/api/widget/analyze-garment`;
+      const res = await fetchWithTimeout(
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
+          // 26/12/2026 — la pagina dice quale capo è in vendita (reggiseno, non i pantaloni della modella).
+          body: JSON.stringify({ api_key: apiKey2, productImageUrl, productPageUrl: normalizeProductUrl(window.location.href) })
+        },
+        // ⚠️ 2026-07-30 — erano 3_000, e il client abortiva SEMPRE: misurato in
+        // produzione, la route risponde in 3,7-8,5s perché scarica l'immagine dal
+        // CDN del negozio e poi interroga il modello vision. Il valore andava bene
+        // finché l'analisi era spenta e tornava `unknown` in mezzo secondo: appena
+        // ha iniziato a funzionare davvero, il timeout del client l'ha resa
+        // inutile — `catch → return null`, categoria `auto`, FASHN di nuovo a
+        // indovinare. Allineato a `estimateMeasuresFromPhoto`, che chiama lo
+        // stesso backend vision con gli stessi tempi. Non blocca nulla:
+        // l'analisi parte al DOMContentLoaded e serve solo al click sul try-on.
+        15e3
+      );
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.data) return null;
+      return body.data;
+    } catch {
+      return null;
+    }
+  }
+  async function fetchCatalog(apiKey2, baseUrl = "") {
+    try {
+      const sanitizedBase = baseUrl.replace(/\/+$/, "");
+      const url = `${sanitizedBase}/api/widget/catalog`;
+      const res = await fetchWithTimeout(
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
+          body: JSON.stringify({ api_key: apiKey2 })
+        },
+        5e3
+      );
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.data) return null;
+      return body.data;
+    } catch {
+      return null;
+    }
+  }
+  async function aspettandoAlPiu(principale, altro, maxMs = 1e3) {
+    const esito = await principale;
+    await Promise.race([altro.catch(() => {
+    }), new Promise((fatto) => setTimeout(fatto, maxMs))]);
+    return esito;
+  }
+  async function tryonGenerative(apiKey2, baseUrl, modelImageData, garments, productPageUrl, identity) {
+    try {
+      const sanitizedBase = baseUrl.replace(/\/+$/, "");
+      const url = `${sanitizedBase}/api/widget/tryon-generative`;
+      const timeoutMs = 1e5 + 25e3 * Math.max(0, garments.length - 1);
+      const res = await fetchWithTimeout(
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
+          body: JSON.stringify({
+            api_key: apiKey2,
+            modelImageData,
+            // ⚠️ 2026-07-26 — `SelectedGarment` usa `imageUrl`, ma lo schema della
+            // route vuole `url`: serializzare l'array com'era faceva rispondere
+            // `VALIDATION_ERROR: Required` a OGNI richiesta, quindi il try-on
+            // generativo non è mai riuscito da quando 12.3 ha introdotto l'array
+            // (prima il campo era un singolo `garmentImageUrl`). Il widget tratta
+            // ogni errore come fallback silenzioso verso l'overlay, per questo il
+            // guasto non si è mai visto da fuori. Mappare qui, non rinominare il
+            // campo nello stato: `imageUrl` è il nome usato in tutto il widget.
+            // 2026-08-09 — anche `removeExisting` passa com'è: quando è undefined
+            // JSON.stringify fa sparire la chiave e la route applica il default
+            // retrocompatibile (regola legacy lato rendering).
+            // 2026-08-12 — anche `garmentPhotoType` passa com'è: undefined sparisce,
+            // e la route applica il default "auto".
+            garments: garments.map((g) => ({
+              url: g.imageUrl,
+              category: g.category,
+              removeExisting: g.removeExisting,
+              garmentPhotoType: g.garmentPhotoType
+            })),
+            productPageUrl: normalizeProductUrl(productPageUrl),
+            pageGarment: garments[0]?.imageUrl === extractProductImageUrl(),
+            photoSource: identity.photoSource,
+            // undefined → la chiave sparisce dal JSON, come `removeExisting`.
+            consentVersion: identity.consentVersion
+          })
+        },
+        timeoutMs
+      );
+      const body = await res.json().catch(() => null);
+      if (!res.ok || body?.error || !body?.data) {
+        const quota = body?.error?.code === "GENERATIVE_QUOTA_EXCEEDED";
+        const contenuto = body?.error?.code === "CONTENT_NOT_ALLOWED";
+        const persona = body?.error?.code === "NO_PERSON_IN_PHOTO";
+        return { ok: false, reason: quota ? "quota" : contenuto ? "content" : persona ? "person" : "technical" };
+      }
+      return { ok: true, ...body.data };
+    } catch {
+      return { ok: false, reason: "technical" };
+    }
+  }
+  function sendTryonReport(apiKey2, baseUrl, resultId, reason) {
+    const sanitizedBase = baseUrl.replace(/\/+$/, "");
+    const url = `${sanitizedBase}/api/widget/tryon-report`;
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      keepalive: true,
+      body: JSON.stringify({
+        api_key: apiKey2,
+        resultId: resultId ?? null,
+        reason: null
+      })
+    }).catch(() => {
+    });
+  }
+  function notifySessionComplete(apiKey2, baseUrl, sessionId) {
+    const sanitizedBase = baseUrl.replace(/\/+$/, "");
+    const url = `${sanitizedBase}/api/widget/session/complete`;
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      keepalive: true,
+      body: JSON.stringify({
+        api_key: apiKey2,
+        session_id: sessionId
+      })
+    }).catch(() => {
+    });
+  }
+  function randomSessionRef() {
+    try {
+      if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+      }
+    } catch {
+    }
+    return `sref-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+  function sendConsentEvent(apiKey2, baseUrl, payload) {
+    const sanitizedBase = baseUrl.replace(/\/+$/, "");
+    const url = `${sanitizedBase}/api/widget/consent-event`;
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      keepalive: true,
+      body: JSON.stringify({
+        api_key: apiKey2,
+        sessionRef: randomSessionRef(),
+        consentVersion: payload.consentVersion,
+        eventType: payload.eventType
+      })
+    }).catch(() => {
+    });
+  }
+  async function notifySessionStart(apiKey2, baseUrl = "") {
+    try {
+      const sanitizedBase = baseUrl.replace(/\/+$/, "");
+      const url = `${sanitizedBase}/api/widget/session`;
+      const res = await fetchWithTimeout(
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
+          body: JSON.stringify({ api_key: apiKey2 })
+        },
+        1e4
+      );
+      const body = await res.json().catch(() => null);
+      if (!res.ok || body?.error) {
+        const code = body?.error?.code ?? "INTERNAL_ERROR";
+        console.error(`[widget] error=${code}`);
+        return { ok: false, errorCode: code };
+      }
+      return { ok: true, sessionId: body?.data?.session_id };
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        console.error("[widget] error=TIMEOUT");
+      } else {
+        console.error("[widget] error=INTERNAL_ERROR");
+      }
+      return { ok: false, errorCode: "INTERNAL_ERROR" };
+    }
+  }
+  const DISSOLVENZA_MS = 900;
+  const ATTESA_MAX_MS = 5e3;
+  function creaSpecchio(foto, testoAttesa, colore) {
+    stile();
+    const el = document.createElement("div");
+    el.setAttribute("data-cabina-rendering", "");
+    el.setAttribute("data-cabina-specchio", "");
+    el.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px;text-align:center;";
+    const taglia = document.createElement("p");
+    taglia.setAttribute("data-cabina-specchio-taglia", "");
+    taglia.setAttribute("aria-live", "polite");
+    taglia.style.cssText = "margin:0;font-size:16px;font-weight:700;color:#1a1a1a;min-height:1.4em;";
+    const riquadro = document.createElement("div");
+    riquadro.style.cssText = "position:relative;overflow:hidden;border-radius:8px;height:min(400px,55vh);aspect-ratio:4/5;background:#f3f4f6;";
+    const img = document.createElement("img");
+    img.src = foto;
+    img.alt = "";
+    img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;";
+    const riflesso = document.createElement("div");
+    riflesso.setAttribute("data-cabina-specchio-riflesso", "");
+    riflesso.style.cssText = "position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,0.45) 50%,transparent 70%);background-size:250% 100%;animation:cabina-specchio 2.2s ease-in-out infinite;";
+    riquadro.append(img, riflesso);
+    const attesa = document.createElement("p");
+    attesa.style.cssText = "display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:#333;";
+    const punto = document.createElement("span");
+    punto.setAttribute("data-cabina-specchio-punto", "");
+    punto.style.cssText = `width:16px;height:16px;border:2px solid #e0e0e0;border-top-color:${colore};border-radius:50%;animation:cabina-spin 0.8s linear infinite;`;
+    attesa.append(punto, testoAttesa);
+    el.append(taglia, riquadro, attesa);
+    return {
+      el,
+      mostraTaglia(testo) {
+        taglia.textContent = testo;
+      },
+      async trasforma(url) {
+        const risultato = new Image();
+        risultato.alt = "";
+        risultato.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity ${DISSOLVENZA_MS}ms ease-in-out;`;
+        const caricata = await new Promise((ok) => {
+          const t = setTimeout(() => ok(false), ATTESA_MAX_MS);
+          risultato.onload = () => (clearTimeout(t), ok(true));
+          risultato.onerror = () => (clearTimeout(t), ok(false));
+          risultato.src = url;
+        });
+        if (!caricata || !el.isConnected) return;
+        riflesso.remove();
+        attesa.remove();
+        riquadro.appendChild(risultato);
+        const senzaMoto = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        if (senzaMoto) risultato.style.transition = "none";
+        void risultato.offsetWidth;
+        risultato.style.opacity = "1";
+        if (!senzaMoto) await new Promise((ok) => setTimeout(ok, DISSOLVENZA_MS + 100));
+      }
+    };
+  }
+  function stile() {
+    if (document.getElementById("cabina-specchio-styles")) return;
+    const s = document.createElement("style");
+    s.id = "cabina-specchio-styles";
+    s.textContent = "@keyframes cabina-specchio{from{background-position:150% 0}to{background-position:-100% 0}}@keyframes cabina-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion: reduce){[data-cabina-specchio-riflesso],[data-cabina-specchio-punto]{animation:none!important}}";
+    document.head.appendChild(s);
+  }
+  const localeCache = /* @__PURE__ */ new Map();
+  const inFlightLocales = /* @__PURE__ */ new Map();
+  let currentLocale = null;
+  let currentLocaleLang = null;
+  function linguaDelWidget(tag) {
+    const primary = tag.split("-")[0]?.toLowerCase() ?? "";
+    if (primary === "pt") return "pt-BR";
+    if (primary === "in") return "id";
+    return WIDGET_LANGUAGES.includes(primary) ? primary : null;
+  }
+  function resolveLanguage(defaultLanguage) {
+    if (typeof document !== "undefined" && document.documentElement) {
+      const docLang = document.documentElement.lang;
+      if (docLang) {
+        const lingua = linguaDelWidget(docLang);
+        if (lingua) return lingua;
+      }
+    }
+    if (typeof navigator !== "undefined") {
+      const navLang = navigator.language;
+      if (navLang) {
+        const lingua = linguaDelWidget(navLang);
+        if (lingua) return lingua;
+      }
+    }
+    if (WIDGET_LANGUAGES.includes(defaultLanguage)) return defaultLanguage;
+    return "en";
+  }
+  async function loadLocale(lang, baseUrl) {
+    const cached = localeCache.get(lang);
+    if (cached) {
+      currentLocale = cached;
+      currentLocaleLang = lang;
+      return cached;
+    }
+    const inflight = inFlightLocales.get(lang);
+    if (inflight) return inflight;
+    const fallbackEn = () => {
+      if (lang !== "en") return loadLocale("en", baseUrl);
+      return Promise.reject(new Error("Cannot load any locale"));
+    };
+    const promise = (async () => {
+      try {
+        const sanitizedBase = baseUrl.replace(/\/+$/, "");
+        const url = `${sanitizedBase}/locales/${lang}.json`;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5e3);
+        let res;
+        try {
+          res = await fetch(url, { signal: controller.signal });
+        } finally {
+          clearTimeout(timer);
+        }
+        if (!res.ok) return fallbackEn();
+        const dict = await res.json();
+        localeCache.set(lang, dict);
+        currentLocale = dict;
+        currentLocaleLang = lang;
+        return dict;
+      } catch {
+        return fallbackEn();
+      }
+    })();
+    inFlightLocales.set(lang, promise);
+    return promise.finally(() => inFlightLocales.delete(lang));
+  }
+  function getLocaleStringOr(key, fallbackKey, vars) {
+    const value = getLocaleString(key, vars);
+    return value === key ? getLocaleString(fallbackKey, vars) : value;
+  }
+  function getLocaleStringDefault(key, fallback, vars) {
+    const value = getLocaleString(key, vars);
+    if (value !== key) return value;
+    return vars ? fallback.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`) : fallback;
+  }
+  function getLocaleString(key, vars) {
+    if (!currentLocale) return key;
+    const keys = key.split(".");
+    let value = currentLocale;
+    for (const k of keys) {
+      if (value == null || typeof value !== "object") return key;
+      value = value[k];
+    }
+    if (typeof value !== "string") return key;
+    if (vars) {
+      return value.replace(
+        /\{\{(\w+)\}\}/g,
+        (_, varKey) => vars[varKey] ?? `{{${varKey}}}`
+      );
+    }
+    return value;
+  }
+  function widgetReducer(context, event) {
+    switch (context.state) {
+      case "idle":
+        if (event.type === "OPEN") return { ...context, state: "photo" };
+        return context;
+      case "photo":
+        if (event.type === "PHOTO_UPLOADED") return { ...context, state: "form", photoData: event.dataUrl, identityMode: "user_photo", error: null };
+        if (event.type === "PHOTO_CAPTURED") return { ...context, state: "form", photoData: event.dataUrl, identityMode: "user_photo", error: null };
+        if (event.type === "PRESET_MODEL_SELECTED") return {
+          ...context,
+          // Proposta (a) 2026-07-31: il percorso modella ora PASSA dal `form`
+          // misure (auto-rilevamento dalla foto della modella + conferma
+          // dell'acquirente), così la raccomandazione taglia è disponibile anche
+          // "senza foto". Prima saltava il form (Task 2.5) → niente consiglio.
+          state: "form",
+          photoData: event.dataUrl,
+          identityMode: "preset_model",
+          // Form fresco: le misure le popolano l'auto-rilevamento sulla foto
+          // modella e gli edit dell'acquirente. Anchor azzerati fino alla stima.
+          measures: null,
+          measureSource: null,
+          error: null
+        };
+        if (event.type === "PHOTO_RETRY") return { ...context, state: "photo", photoData: null, identityMode: null, error: null };
+        if (event.type === "CLOSE") return { ...context, state: "closed" };
+        return context;
+      case "form":
+        if (event.type === "MEASURES_CONFIRMED") {
+          const base = { ...context, measures: event.measures, measureSource: event.measureSource ?? "manual", fit: event.fit ?? "regular" };
+          return event.garments && event.garments.length > 0 ? { ...base, state: "rendering", selectedGarments: event.garments, error: null } : { ...base, state: "garment_select" };
+        }
+        if (event.type === "BACK") return { ...context, state: "photo", photoData: null, identityMode: null, error: null };
+        if (event.type === "CLOSE") return { ...context, state: "closed" };
+        return context;
+      case "garment_select":
+        if (event.type === "GARMENTS_CONFIRMED") return { ...context, state: "rendering", selectedGarments: event.garments, error: null };
+        if (event.type === "BACK") return { ...context, state: "form", error: null };
+        if (event.type === "CLOSE") return { ...context, state: "closed" };
+        return context;
+      case "rendering":
+        if (event.type === "RENDER_SUCCESS") return { ...context, state: "tryon", renderResult: event.results, currentAngle: 0, error: null };
+        if (event.type === "RENDER_ERROR") return { ...context, state: "form", error: event.error };
+        return context;
+      case "tryon":
+        if (event.type === "ANGLE_CHANGED") return { ...context, currentAngle: event.angle };
+        if (event.type === "BACK") return { ...context, state: "garment_select", error: null };
+        if (event.type === "CLOSE") return { ...context, state: "closed" };
+        return context;
+      default:
+        return context;
+    }
+  }
+  function createInitialContext() {
+    return { state: "idle", error: null, renderResult: null, photoData: null, measures: null, baseUrl: "", currentAngle: 0, recommendedSize: null, measureSource: null, identityMode: null, selectedGarments: null };
+  }
+  function resetSessionContext(prev) {
+    return { ...createInitialContext(), baseUrl: prev.baseUrl };
+  }
+  function parseBrowser(ua) {
+    let name = "unknown";
+    let version = 0;
+    let isMobile = false;
+    const uaLower = ua.toLowerCase();
+    if (/mobi|android|iphone|ipad/i.test(uaLower)) {
+      isMobile = true;
+    }
+    const edgeMatch = /edg(?:e|a|ios)?\/(\d+)/i.exec(uaLower);
+    if (edgeMatch) {
+      name = "edge";
+      version = parseInt(edgeMatch[1], 10);
+      return { name, version, isMobile };
+    }
+    const chromeMatch = /(?:chrome|crios)\/(\d+)/i.exec(uaLower);
+    if (chromeMatch && !/opr|opera/i.test(uaLower)) {
+      name = "chrome";
+      version = parseInt(chromeMatch[1], 10);
+      return { name, version, isMobile };
+    }
+    const firefoxMatch = /(?:firefox|fxios)\/(\d+)/i.exec(uaLower);
+    if (firefoxMatch) {
+      name = "firefox";
+      version = parseInt(firefoxMatch[1], 10);
+      return { name, version, isMobile };
+    }
+    const safariMatch = /version\/(\d+).*safari/i.exec(uaLower);
+    if (safariMatch && !/chrome|crios|edg/i.test(uaLower)) {
+      name = "safari";
+      version = parseInt(safariMatch[1], 10);
+      return { name, version, isMobile };
+    }
+    return { name, version, isMobile };
+  }
+  const MIN_VERSIONS = {
+    chrome: { desktop: 120, mobile: 100 },
+    firefox: { desktop: 120, mobile: 120 },
+    safari: { desktop: 17, mobile: 16 },
+    edge: { desktop: 120, mobile: 100 }
+  };
+  function isBrowserSupported() {
+    if (typeof navigator === "undefined") return true;
+    const { name, version, isMobile } = parseBrowser(navigator.userAgent);
+    const minVersions = MIN_VERSIONS[name];
+    if (!minVersions) return true;
+    const min = isMobile ? minVersions.mobile : minVersions.desktop;
+    return version >= min;
+  }
+  const BROWSER_UPDATE_URLS = {
+    chrome: "https://www.google.com/chrome/",
+    firefox: "https://www.mozilla.org/firefox/",
+    safari: "https://support.apple.com/safari",
+    edge: "https://www.microsoft.com/edge",
+    unknown: "https://browsehappy.com/"
+  };
+  function getBrowserUpdateLink() {
+    if (typeof navigator === "undefined") return BROWSER_UPDATE_URLS.unknown;
+    const { name } = parseBrowser(navigator.userAgent);
+    return BROWSER_UPDATE_URLS[name] ?? BROWSER_UPDATE_URLS.unknown;
   }
   const SUPPORTED_MIME_TYPES = [
     "image/jpeg",
@@ -7049,7 +7051,7 @@
     }
     return { attach, detach, getTransform, reset };
   }
-  const SIZE_OPTION_NAME = /(size|taglia|talla|gr(ö|oe|o)sse|taille|maat)/i;
+  const SIZE_OPTION_NAME = /(size|taglia|talla|gr(ö|oe|o)sse|taille|maat|dimensione|tamanho|ukuran)/i;
   const BLOCCO_OPZIONI_WIX = '[data-hook="product-options"]';
   function isInsideWidget(el) {
     for (let node = el; node; node = node.parentElement) {
@@ -9693,7 +9695,7 @@
     });
   }
   function capoPiegato(a) {
-    return a?.fullyVisible === false && ["top", "bottom", "dress", "outerwear"].includes(a.category);
+    return a?.fullyVisible === false && a.worn !== true && ["top", "bottom", "dress", "outerwear"].includes(a.category);
   }
   const script = document.currentScript;
   const srcUrl = script?.src ? new URL(script.src) : null;

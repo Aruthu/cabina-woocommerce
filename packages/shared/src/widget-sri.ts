@@ -229,7 +229,12 @@
 // esce più schiacciata dalla barra delle azioni. Cambia solo il codice.
 // ⚠️ 2026-12-25 — rigenerato: il badge segue la taglia scelta sulla pagina e la prova
 // torna anche se lo schermo si restringe durante il ridisegno. Cambia solo il codice.
-export const WIDGET_SRI ='sha384-sJ9ir+BqM1irDmd9SXy3B8ZLJLSZO5N4NROFlXwXMdmjb8HOntBSdZsSsJmo1Qil';
+// ⚠️ 2026-12-25, 2 — rigenerato: la taglia si riconosce anche se si chiama «Dimensione»,
+// «Tamanho» o «Ukuran». Cambia solo il codice.
+// ⚠️ 2026-12-26 — rigenerato: una foto indossata non si scarta più come «piegata».
+// Cambia solo il codice.
+// ⚠️ 2026-12-26, 2 — rigenerato: l’analisi del capo riceve la pagina del prodotto. Cambia solo il codice.
+export const WIDGET_SRI ='sha384-k5p8pteYMFdIZRUlZhD/NpXYA3SBthz+FLyJrYfhKZbs6YSJkdDRzdm1yXXOdXI1';
 
 /**
  * URL pubblico del bundle widget. Fonte unica per snippet manuale, ScriptTag

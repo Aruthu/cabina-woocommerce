@@ -11,6 +11,8 @@ export interface GarmentAnalysis {
   suggestedAngles: number[];
   /** false se il capo è piegato o non si vede per intero (10/11/2026). */
   fullyVisible?: boolean;
+  /** Nella foto il capo è indossato da una persona. */
+  worn?: boolean;
 }
 
 /** ⚠️ 2026-08-17 — via `'consent'` e `'photo_consent'`: il consenso è UNA spunta

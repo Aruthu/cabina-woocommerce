@@ -5,7 +5,7 @@ Requires at least: 6.5
 Requires Plugins: woocommerce
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.14
+Stable tag: 1.3.15
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -123,6 +123,12 @@ Yes. The plugin uses standard WooCommerce hooks. If your theme does not support 
 4. The Cabina Dashboard, where you customize the widget
 
 == Changelog ==
+
+= 1.3.15 =
+
+* Fixed: when the product photo is worn by a model, the try-on starts from that photo. Before, it could skip it and use another one from the gallery, such as the back view
+* Fixed: the garment for sale is recognized more reliably in photos that also show other clothes, such as a top worn with trousers. The name in the product page address is used as a hint
+* Fixed: "Choose M" now also appears when the size attribute is called "Dimensione", "Tamanho" or "Ukuran"
 
 = 1.3.14 =
 

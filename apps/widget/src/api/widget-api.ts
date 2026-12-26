@@ -1,6 +1,7 @@
 import type { ApiResponse, Measures, SizeTableRow, SizeTableCategory, SizeTableAudience, WidgetPublicConfig, FashnGarmentCategory, StimaMisure } from '@cabina/shared';
 import { normalizeProductUrl, VISION_UNAVAILABLE_ERROR } from '@cabina/shared';
 import type { GarmentAnalysis, SelectedGarment } from '../state/types';
+import { extractProductImageUrl } from '../utils/product-image';
 
 export type PartialMeasures = Partial<Measures>;
 
@@ -261,7 +262,8 @@ export async function analyzeGarmentFromUrl(
       {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-        body: JSON.stringify({ api_key: apiKey, productImageUrl }),
+        // 26/12/2026 — la pagina dice quale capo è in vendita (reggiseno, non i pantaloni della modella).
+        body: JSON.stringify({ api_key: apiKey, productImageUrl, productPageUrl: normalizeProductUrl(window.location.href) }),
       },
       // ⚠️ 2026-07-30 — erano 3_000, e il client abortiva SEMPRE: misurato in
       // produzione, la route risponde in 3,7-8,5s perché scarica l'immagine dal
@@ -458,6 +460,7 @@ export async function tryonGenerative(
             garmentPhotoType: g.garmentPhotoType,
           })),
           productPageUrl: normalizeProductUrl(productPageUrl),
+          pageGarment: garments[0]?.imageUrl === extractProductImageUrl(),
           photoSource: identity.photoSource,
           // undefined → la chiave sparisce dal JSON, come `removeExisting`.
           consentVersion: identity.consentVersion,

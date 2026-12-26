@@ -1801,7 +1801,9 @@ function avviaAnalisiCapo(): void {
     .finally(() => { if (giro === giroAnalisi) garmentAnalysisPending = false; });
 }
 
-/** Le scarpe e gli accessori non si piegano: lì `fullyVisible` non decide nulla. */
+/** Le scarpe e gli accessori non si piegano: lì `fullyVisible` non decide nulla.
+ *  Nemmeno un capo indossato è piegato: su un reggiseno sportivo luna guardava i pantaloni
+ *  della modella, tagliati in basso, e la prova partiva dalla foto di schiena (26/12/2026). */
 function capoPiegato(a: GarmentAnalysis | null): boolean {
-  return a?.fullyVisible === false && ['top', 'bottom', 'dress', 'outerwear'].includes(a.category);
+  return a?.fullyVisible === false && a.worn !== true && ['top', 'bottom', 'dress', 'outerwear'].includes(a.category);
 }
